@@ -1,4 +1,5 @@
 import type { CommitmentResult } from './commitments.ts';
+import type { MemoryResult } from './memory.ts';
 
 export const MAX_MESSAGE = 2000;
 
@@ -14,6 +15,7 @@ export interface Turn {
   createdAt: number;
   answeredAt: number | null;
   commitment?: CommitmentResult;
+  memory?: MemoryResult;
 }
 
 export interface History {

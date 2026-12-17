@@ -12,6 +12,7 @@ import { dayAt, defaultZone, validateModelIntent } from './agenda-intent.ts';
 import { googleAuth } from './google-auth.ts';
 import type { GoogleCredentials } from './google-auth.ts';
 import type { CalendarTasks } from './google.ts';
+import { handleMemory } from './memory.ts';
 
 interface Options {
   dbPath: string;
@@ -118,6 +119,11 @@ export async function buildApp(options: Options) {
     google: { configured: Boolean(auth), connected: connected() }, zone }));
 
   async function answer(turn: Turn) {
+    const memory = handleMemory(turn, store.memory);
+    if (memory !== null) {
+      if (store.find(turn.id)?.status !== 'answered') store.answer(turn.id, memory);
+      return store.find(turn.id)!;
+    }
     const commitment = schedule.maybeAnswer(turn);
     if (commitment) return commitment;
     if (!adapter) {
@@ -190,6 +196,35 @@ export async function buildApp(options: Options) {
     if (!turn || !operation) return res.code(404).send({ error: 'missing' });
     if (operation.result.state !== 'processing' && store.hasProcessingOperation()) return res.code(409).send({ error: 'busy' });
     return schedule.change(turn, operation, req.body.decision);
+  });
+
+  const params = { type: 'object', required: ['id'], properties: { id: idSchema } };
+  app.get('/api/memory', async () => store.memory.settings());
+
+  app.post<{ Params: { id: number }; Body: { confirm: boolean } }>('/api/chat/:id/memory', {
+    schema: { params, body: { type: 'object', required: ['confirm'], additionalProperties: false, properties: { confirm: { type: 'boolean' } } } },
+  }, async (req, res) => store.memory.decide(req.params.id, req.body.confirm)
+    ? store.find(req.params.id)! : res.code(404).send({ error: 'missing' }));
+
+  app.patch<{ Params: { id: number }; Body: { value: string } }>('/api/memory/:id', {
+    schema: { params, body: { type: 'object', required: ['value'], additionalProperties: false,
+      properties: { value: { type: 'string', minLength: 1, maxLength: 500 } } } },
+  }, async (req, res) => {
+    const value = req.body.value.trim();
+    if (!value) return res.code(400).send({ error: 'invalid_text' });
+    if (!store.memory.edit(req.params.id, value)) return res.code(404).send({ error: 'missing' });
+    return res.code(204).send();
+  });
+
+  app.delete<{ Params: { id: number }; Body: { updatedAt: number } }>('/api/memory/:id', {
+    schema: { params, body: { type: 'object', required: ['updatedAt'], additionalProperties: false,
+      properties: { updatedAt: idSchema } } },
+  }, async (req, res) => store.memory.remove(req.params.id, req.body.updatedAt)
+    ? res.code(204).send() : res.code(409).send({ error: 'changed_memory' }));
+
+  app.delete<{ Params: { id: number } }>('/api/rules/:id', { schema: { params } }, async (req, res) => {
+    store.memory.revoke(req.params.id);
+    return res.code(204).send();
   });
 
   app.setErrorHandler((error, _req, res) => {

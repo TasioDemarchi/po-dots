@@ -146,3 +146,10 @@ dialog::backdrop { background: rgb(31 31 40 / 76%); }
 .commitment-title { font-weight: 600; }
 .commitment-item .muted { font-size: 13px; font-variant-numeric: tabular-nums; }
 .card-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+
+.memory-panel { display: grid; gap: 12px; margin-block-start: 24px; }
+.memory-panel h2 { margin: 0; font-size: 16px; font-weight: 600; }
+.memory-entry, .memory-edit { display: grid; gap: 8px; }
+.memory-entry { border-block-start: 1px solid var(--border); padding-block-start: 8px; overflow-wrap: anywhere; }
+.memory-entry > button { justify-self: start; }
+.memory-edit input { min-inline-size: 0; background: var(--background); border: 1px solid var(--muted); min-block-size: 44px; padding: 8px; }

@@ -1,5 +1,6 @@
 import type { History, Turn } from '../shared/chat.ts';
 import type { CommitmentDecision } from '../shared/commitments.ts';
+import type { MemorySettings } from '../shared/memory.ts';
 
 export type ChatPage = History & { mode: 'mock' | 'live' | 'disabled'; zone: string;
   google: { configured: boolean; connected: boolean } };
@@ -20,6 +21,7 @@ const messages: Record<string, string> = {
   provider: 'El proveedor no respondió correctamente.',
   interrupted: 'Se interrumpió la solicitud antes de guardar la respuesta.',
   google_unconfigured: 'El cliente de Google OAuth todavía no está configurado.',
+  changed_memory: 'El recuerdo cambió. Volvé a cargar la memoria antes de borrarlo.',
 };
 
 export function errorText(error: unknown) {
@@ -54,3 +56,8 @@ export const retry = (id: number) => request<Turn>(`/chat/${id}/retry`, 'POST');
 export const decideCommitment = (id: number, decision: CommitmentDecision) =>
   request<Turn>(`/chat/${id}/commitment`, 'POST', { decision });
 export const connectGoogle = () => request<{ url: string }>('/google/connect', 'POST');
+export const getMemory = () => request<MemorySettings>('/memory');
+export const editMemory = (id: number, value: string) => request<void>(`/memory/${id}`, 'PATCH', { value });
+export const deleteMemory = (id: number, updatedAt: number) => request<void>(`/memory/${id}`, 'DELETE', { updatedAt });
+export const revokeRule = (id: number) => request<void>(`/rules/${id}`, 'DELETE');
+export const decideMemory = (id: number, confirm: boolean) => request<Turn>(`/chat/${id}/memory`, 'POST', { confirm });

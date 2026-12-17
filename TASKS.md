@@ -9,7 +9,8 @@ Presupuesto máximo 28h, estimaciones orientativas, no compromiso de entrega. Co
   - Implementada y probada con mocks y Chromium en Linux. Resultados, comandos y limitaciones en `HANDOFF.md`.
 - [x] T2 (4h) Calendar y Tasks: lectura, disponibilidad, creación y modificación. Aceptación: casos con fecha relativa, conflicto, duración ambigua, reintento y error; no duplicados ni confirmaciones falsas; tarjetas sin truncamiento y estados de conflicto, procesamiento, error y reintento.
   - Implementada y probada con Google simulado. La comprobación vertical autenticada corresponde a T4.
-- [ ] T3 (3h) Memoria y preferencias confirmadas. Aceptación: guardar, recuperar, corregir y revocar; acciones fuera de autorización requieren consulta; ajustes de memoria y reglas con revocación verificable.
+- [x] T3 (3h) Memoria y preferencias confirmadas. Aceptación: guardar, recuperar, corregir y revocar; acciones fuera de autorización requieren consulta; ajustes de memoria y reglas con revocación verificable.
+  - Implementada y probada desde el chat y Ajustes. La regla confirmada completa la duración del título exacto y conserva la confirmación de escrituras en Google.
 - [ ] T4 (2h) Prueba vertical y ajustes. Aceptación: registrar compromiso por chat y verificarlo en Google; historial y reglas persistentes.
 
 ## Semana 2 — 14h

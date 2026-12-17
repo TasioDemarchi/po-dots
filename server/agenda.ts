@@ -77,7 +77,8 @@ export function agenda(store: Store, client: CalendarTasks | undefined, connecte
           }
           match = events[0];
         }
-        const minutes = intent.minutes ?? (match ? (Date.parse(match.end!) - Date.parse(match.start!)) / 60_000 : null);
+        const remembered = !match && !intent.minutes ? store.memory.duration(intent.title) : null;
+        const minutes = intent.minutes ?? (match ? (Date.parse(match.end!) - Date.parse(match.start!)) / 60_000 : remembered);
         if (!minutes || minutes < 5 || minutes > 720) {
           return save(turn, operation, question('¿Cuánto tiempo debería durar? Por ejemplo, 45 minutos.'));
         }
