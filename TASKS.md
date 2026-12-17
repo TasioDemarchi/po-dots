@@ -3,8 +3,10 @@
 Presupuesto máximo 28h, estimaciones orientativas, no compromiso de entrega. Control diario 2h y semanal 7% Codex. Fecha propuesta 31/12/2026. Priorizar flujo completo pequeño antes de ampliar.
 
 ## Semana 1 — 14h
-- [ ] T0 (2h) Validar NaN: autenticación, modelos, salida estructurada, cuotas, caché y métricas; OAuth Google y disponibilidad de alojamiento/persistencia. Aceptación: prueba mínima y limitaciones documentadas; sin secretos en repo.
-- [ ] T1 (3h) Base PWA, chat persistente, autenticación y adaptador LLM. Aceptación: hilo único sobrevive reinicio; estados de error; UI según DESIGN.md, tokens únicos, Inter local, componentes compartidos, scroll independiente, compositor multilínea, zoom y foco; APIs de plataforma aisladas.
+- [x] T0 (2h) Validar NaN: autenticación, modelos, salida estructurada, cuotas, caché y métricas; OAuth Google y disponibilidad de alojamiento/persistencia. Aceptación: prueba mínima y limitaciones documentadas; sin secretos en repo.
+  - Prueba mínima completada con NaN, OAuth de Calendar y Tasks y persistencia local. Los límites de caché, presupuesto y disponibilidad del alojamiento se registraron en `HANDOFF.md`.
+- [x] T1 (3h) Base PWA, chat persistente, autenticación y adaptador LLM. Aceptación: hilo único sobrevive reinicio; estados de error; UI según DESIGN.md, tokens únicos, Inter local, componentes compartidos, scroll independiente, compositor multilínea, zoom y foco; APIs de plataforma aisladas.
+  - Implementada y probada con mocks y Chromium en Linux. Resultados, comandos y limitaciones en `HANDOFF.md`.
 - [ ] T2 (4h) Calendar y Tasks: lectura, disponibilidad, creación y modificación. Aceptación: casos con fecha relativa, conflicto, duración ambigua, reintento y error; no duplicados ni confirmaciones falsas; tarjetas sin truncamiento y estados de conflicto, procesamiento, error y reintento.
 - [ ] T3 (3h) Memoria y preferencias confirmadas. Aceptación: guardar, recuperar, corregir y revocar; acciones fuera de autorización requieren consulta; ajustes de memoria y reglas con revocación verificable.
 - [ ] T4 (2h) Prueba vertical y ajustes. Aceptación: registrar compromiso por chat y verificarlo en Google; historial y reglas persistentes.
@@ -34,6 +36,7 @@ Si T0 bloquea una integración, no inventar compatibilidad. Si se agota el tiemp
 ## Revisión independiente por bloques (dentro del presupuesto)
 No añadir horas a las 28h: reservar tiempo de las tareas existentes para handoff, revisión y correcciones; registrar tiempo real incluyendo revisión. Si no alcanza, aplicar las puertas de decisión. Agrupación propuesta, ajustable sin cambiar alcance:
 - [ ] R1: T0–T1, viabilidad y base persistente.
+  - Implementado y probado. Entrega a Antigravity y aprobación pendientes.
 - [ ] R2: T2–T4, Google Calendar/Tasks, OAuth, memoria y flujo vertical.
 - [ ] R3: T5–T6, proactividad, hábitos simples y Gmail.
 - [ ] R4: T7, contexto, compactación y consumo.

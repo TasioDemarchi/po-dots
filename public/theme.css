@@ -1,0 +1,22 @@
+:root {
+  --background: #1F1F28;
+  --surface: #2A2A37;
+  --primary: #DCD7BA;
+  --primary-hover: #C8C093;
+  --muted: #9E9B93;
+  --border: #363646;
+  --error: #FFB4AB;
+  color-scheme: dark;
+  color: var(--primary);
+  background: var(--background);
+}
+
+.offline {
+  max-inline-size: 800px;
+  margin: 24px auto;
+  padding-inline: 16px;
+  font: 16px/1.5 system-ui, sans-serif;
+}
+.offline h1 { font-size: 20px; }
+.offline a { color: var(--primary); }
+.offline a:focus-visible { outline: 2px solid var(--primary-hover); outline-offset: 3px; }

@@ -1,0 +1,156 @@
+import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+import Fastify from 'fastify';
+import cookie from '@fastify/cookie';
+import fastifyStatic from '@fastify/static';
+import { MAX_MESSAGE } from '../shared/chat.ts';
+import type { Turn } from '../shared/chat.ts';
+import type { Adapter, Completion } from './llm.ts';
+import { Store } from './store.ts';
+
+interface Options {
+  dbPath: string;
+  accessKey: string;
+  origin: string;
+  webRoot?: string;
+  adapter?: Adapter;
+  dailyLimit?: number;
+  mock?: boolean;
+}
+
+const sessionCookie = 'po_dots_session';
+const sessionSeconds = 7 * 24 * 60 * 60;
+const idSchema = { type: 'integer', minimum: 1, maximum: Number.MAX_SAFE_INTEGER };
+const hash = (value: string) => createHash('sha256').update(value).digest();
+
+export async function buildApp(options: Options) {
+  const app = Fastify({ bodyLimit: 16 * 1024, requestTimeout: 30_000, logger: false });
+  const store = new Store(options.dbPath);
+  store.recover();
+  app.addHook('onClose', () => store.close());
+  await app.register(cookie);
+
+  const { accessKey, origin, adapter } = options;
+  const accessDigest = hash(accessKey);
+  const digest = (token: string) => createHmac('sha256', accessKey).update(token).digest('hex');
+  const cookieOptions = {
+    httpOnly: true, secure: origin.startsWith('https:'), sameSite: 'strict' as const, path: '/',
+  };
+  const sessionToken = (token: string | undefined) => token && /^[A-Za-z0-9_-]{43}$/.test(token) ? token : null;
+  let failures = 0;
+  let nextAttemptWindow = 0;
+
+  app.addHook('onRequest', async (req, res) => {
+    res.header('x-content-type-options', 'nosniff').header('referrer-policy', 'no-referrer');
+    if (options.webRoot) {
+      res.header('content-security-policy', "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
+    }
+    const path = req.url.split('?')[0];
+    if (path !== '/api' && !path.startsWith('/api/')) return;
+    res.header('cache-control', 'no-store');
+    if (req.method !== 'GET' && req.method !== 'HEAD' && req.headers.origin !== origin) {
+      return res.code(403).send({ error: 'origin' });
+    }
+    if (req.method === 'POST' && path === '/api/session') return;
+    const token = sessionToken(req.cookies[sessionCookie]);
+    if (!token || !store.hasSession(digest(token))) return res.code(401).send({ error: 'session' });
+  });
+
+  app.post<{ Body: { accessKey: string } }>('/api/session', {
+    schema: { body: { type: 'object', required: ['accessKey'], additionalProperties: false,
+      properties: { accessKey: { type: 'string', minLength: 1, maxLength: 256 } } } },
+  }, async (req, res) => {
+    const now = Date.now();
+    if (now >= nextAttemptWindow) {
+      failures = 0;
+      nextAttemptWindow = now + 15 * 60 * 1000;
+    }
+    if (failures >= 5) return res.header('retry-after', Math.ceil((nextAttemptWindow - now) / 1000))
+      .code(429).send({ error: 'login_limit' });
+    if (!timingSafeEqual(accessDigest, hash(req.body.accessKey))) {
+      failures += 1;
+      return res.code(401).send({ error: 'invalid_key' });
+    }
+    failures = 0;
+    const old = sessionToken(req.cookies[sessionCookie]);
+    if (old) store.deleteSession(digest(old));
+    const token = randomBytes(32).toString('base64url');
+    store.createSession(digest(token), now + sessionSeconds * 1000);
+    res.setCookie(sessionCookie, token, { ...cookieOptions, maxAge: sessionSeconds });
+    return res.code(204).send();
+  });
+
+  app.delete('/api/session', async (req, res) => {
+    const token = sessionToken(req.cookies[sessionCookie]);
+    if (token) store.deleteSession(digest(token));
+    return res.clearCookie(sessionCookie, cookieOptions).code(204).send();
+  });
+
+  app.get<{ Querystring: { before?: number } }>('/api/chat', {
+    schema: { querystring: { type: 'object', properties: { before: idSchema }, additionalProperties: false } },
+  }, async (req) => ({ ...store.history(req.query.before), mode: options.mock ? 'mock' : adapter ? 'live' : 'disabled' }));
+
+  async function answer(turn: Turn) {
+    if (!adapter) {
+      store.fail(turn.id, 'disabled');
+      return store.find(turn.id)!;
+    }
+    const call = store.reserveCall(adapter.model, options.dailyLimit ?? 0);
+    if (call === null) {
+      store.fail(turn.id, 'limit');
+      return store.find(turn.id)!;
+    }
+    const started = performance.now();
+    let completion: Completion | undefined;
+    try {
+      completion = await adapter.complete(store.context(turn));
+    } catch {
+      store.fail(turn.id, 'provider');
+    } finally {
+      store.recordCall(call, Math.round(performance.now() - started), completion);
+    }
+    if (completion) store.answer(turn.id, completion.text);
+    return store.find(turn.id)!;
+  }
+
+  app.post<{ Body: { requestId: string; text: string } }>('/api/chat', {
+    schema: { body: {
+      type: 'object', required: ['requestId', 'text'], additionalProperties: false,
+      properties: {
+        requestId: { type: 'string', pattern: '^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$' },
+        text: { type: 'string', minLength: 1, maxLength: MAX_MESSAGE },
+      },
+    } },
+  }, async (req, res) => {
+    const { requestId, text } = req.body;
+    const prompt = text.trim();
+    if (!prompt) return res.code(400).send({ error: 'invalid_text' });
+    const existing = store.findRequest(requestId);
+    if (existing) {
+      if (existing.prompt !== prompt) return res.code(409).send({ error: 'request_conflict' });
+      return existing;
+    }
+    if (store.hasPending()) return res.code(409).send({ error: 'busy' });
+    return answer(store.add(requestId, prompt));
+  });
+
+  app.post<{ Params: { id: number } }>('/api/chat/:id/retry', {
+    schema: { params: { type: 'object', required: ['id'], properties: { id: idSchema } } },
+  }, async (req, res) => {
+    const turn = store.find(req.params.id);
+    if (!turn) return res.code(404).send({ error: 'missing' });
+    if (turn.status !== 'failed') return turn;
+    if (store.hasPending()) return res.code(409).send({ error: 'busy' });
+    store.retry(turn.id);
+    return answer(turn);
+  });
+
+  app.setErrorHandler((error, _req, res) => {
+    const candidate = error instanceof Error && 'statusCode' in error ? error.statusCode : undefined;
+    const status = typeof candidate === 'number' && candidate >= 400 && candidate < 500 ? candidate : 500;
+    return res.code(status).send({ error: status === 500 ? 'server' : 'invalid_request' });
+  });
+  if (options.webRoot) {
+    await app.register(fastifyStatic, { root: options.webRoot, cacheControl: false });
+  }
+  return app;
+}
