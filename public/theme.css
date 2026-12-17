@@ -6,6 +6,8 @@
   --muted: #9E9B93;
   --border: #363646;
   --error: #FFB4AB;
+  --warning: #E6C384;
+  --success: #98BB6C;
   color-scheme: dark;
   color: var(--primary);
   background: var(--background);

@@ -128,3 +128,21 @@ dialog::backdrop { background: rgb(31 31 40 / 76%); }
 .dialog-title { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-block-end: 16px; }
 .sign-out { margin-block-start: 24px; }
 .visually-hidden { position: absolute; inline-size: 1px; block-size: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+.commitment {
+  display: grid;
+  gap: 12px;
+  justify-items: start;
+  padding: 12px 16px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+}
+.commitment-label { color: var(--muted); font-size: 13px; font-weight: 600; }
+.commitment.conflict .commitment-label { color: var(--warning); }
+.commitment.confirmed .commitment-label { color: var(--success); }
+.commitment.error .commitment-label { color: var(--error); }
+.commitment-item { inline-size: 100%; padding-block-start: 8px; border-block-start: 1px solid var(--border); }
+.commitment-title { font-weight: 600; }
+.commitment-item .muted { font-size: 13px; font-variant-numeric: tabular-nums; }
+.card-actions { display: flex; flex-wrap: wrap; gap: 8px; }

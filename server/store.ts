@@ -3,9 +3,16 @@ import { dirname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import type { History, ProviderError, Turn } from '../shared/chat.ts';
 import type { Completion, Message } from './llm.ts';
+import type { Operation } from './agenda.ts';
 
 const PAGE = 25;
-const columns = 'id, request_id AS requestId, prompt, answer, status, error, created_at AS createdAt, answered_at AS answeredAt';
+const columns = 'id, request_id AS requestId, prompt, answer, status, error, created_at AS createdAt, answered_at AS answeredAt, (SELECT payload FROM operations WHERE turn_id = turns.id) AS operation';
+type TurnRow = Turn & { operation: string | null };
+
+function fromRow(row: TurnRow): Turn {
+  const { operation, ...turn } = row;
+  return operation ? { ...turn, commitment: (JSON.parse(operation) as Operation).result } : turn;
+}
 
 export class Store {
   private readonly db: DatabaseSync;
@@ -38,6 +45,9 @@ export class Store {
       CREATE UNIQUE INDEX IF NOT EXISTS one_pending_turn ON turns(status) WHERE status = 'pending';
 
       CREATE TABLE IF NOT EXISTS sessions (digest TEXT PRIMARY KEY, expires_at INTEGER NOT NULL) STRICT;
+      CREATE TABLE IF NOT EXISTS operations (turn_id INTEGER PRIMARY KEY REFERENCES turns(id), payload TEXT NOT NULL) STRICT;
+      CREATE TABLE IF NOT EXISTS google_connection (singleton INTEGER PRIMARY KEY CHECK (singleton = 1), refresh_token TEXT NOT NULL) STRICT;
+      CREATE TABLE IF NOT EXISTS operation_audit (turn_id INTEGER NOT NULL, state TEXT NOT NULL, at INTEGER NOT NULL) STRICT;
 
       CREATE TABLE IF NOT EXISTS llm_calls (
         id INTEGER PRIMARY KEY,
@@ -59,22 +69,74 @@ export class Store {
 
   recover() {
     this.db.exec("UPDATE turns SET status = 'failed', error = 'interrupted' WHERE status = 'pending'");
+    this.db.prepare(`UPDATE operations SET payload = json_set(payload, '$.result.state', 'error',
+      '$.result.text', 'La solicitud se interrumpió. Reintentar verifica el resultado antes de escribir.', '$.result.retry', json('true'))
+      WHERE json_extract(payload, '$.result.state') = 'processing'`).run();
   }
 
   history(before?: number): History {
     const rows = (before === undefined
       ? this.db.prepare(`SELECT ${columns} FROM turns ORDER BY id DESC LIMIT ?`).all(PAGE + 1)
       : this.db.prepare(`SELECT ${columns} FROM turns WHERE id < ? ORDER BY id DESC LIMIT ?`).all(before, PAGE + 1)
-    ) as unknown as Turn[];
-    return { turns: rows.slice(0, PAGE).reverse(), hasOlder: rows.length > PAGE };
+    ) as unknown as TurnRow[];
+    return { turns: rows.slice(0, PAGE).reverse().map(fromRow), hasOlder: rows.length > PAGE };
   }
 
   find(id: number) {
-    return this.db.prepare(`SELECT ${columns} FROM turns WHERE id = ?`).get(id) as unknown as Turn | undefined;
+    const row = this.db.prepare(`SELECT ${columns} FROM turns WHERE id = ?`).get(id) as unknown as TurnRow | undefined;
+    return row && fromRow(row);
   }
 
   findRequest(requestId: string) {
-    return this.db.prepare(`SELECT ${columns} FROM turns WHERE request_id = ?`).get(requestId) as unknown as Turn | undefined;
+    const row = this.db.prepare(`SELECT ${columns} FROM turns WHERE request_id = ?`).get(requestId) as unknown as TurnRow | undefined;
+    return row && fromRow(row);
+  }
+
+  operation(id: number): Operation | undefined {
+    const row = this.db.prepare('SELECT payload FROM operations WHERE turn_id = ?').get(id);
+    return row ? JSON.parse(String(row.payload)) as Operation : undefined;
+  }
+
+  previousQuestion(id: number): Operation | undefined {
+    const previous = this.db.prepare('SELECT max(id) AS id FROM turns WHERE id < ?').get(id)?.id;
+    const operation = typeof previous === 'number' ? this.operation(previous) : undefined;
+    return operation && ['question', 'conflict'].includes(operation.result.state) ? operation : undefined;
+  }
+
+  hasProcessingOperation() {
+    return Boolean(this.db.prepare("SELECT 1 FROM operations WHERE json_extract(payload, '$.result.state') = 'processing' LIMIT 1").get());
+  }
+
+  saveOperation(id: number, operation: Operation, finish = false) {
+    this.db.exec('BEGIN');
+    try {
+      this.db.prepare(`INSERT INTO operations (turn_id, payload) VALUES (?, ?)
+        ON CONFLICT(turn_id) DO UPDATE SET payload = excluded.payload`).run(id, JSON.stringify(operation));
+      this.db.prepare('INSERT INTO operation_audit (turn_id, state, at) VALUES (?, ?, ?)')
+        .run(id, operation.result.state, Date.now());
+      if (finish) this.answer(id, operation.result.text);
+      this.db.exec('COMMIT');
+    } catch (error) {
+      this.db.exec('ROLLBACK');
+      throw error;
+    }
+  }
+
+  googleToken() {
+    const value = this.db.prepare('SELECT refresh_token FROM google_connection WHERE singleton = 1').get()?.refresh_token;
+    return typeof value === 'string' ? value : null;
+  }
+
+  saveGoogleToken(value: string) {
+    this.db.prepare(`INSERT INTO google_connection VALUES (1, ?)
+      ON CONFLICT(singleton) DO UPDATE SET refresh_token = excluded.refresh_token`).run(value);
+  }
+
+  closeOldGoogleProposals() {
+    this.db.exec(`UPDATE operations SET payload = json_set(payload, '$.result.state', 'dismissed',
+      '$.result.text', 'La conexión cambió. Volvé a indicar el compromiso.', '$.result.retry', json('false'))
+      WHERE json_extract(payload, '$.result.state') = 'proposal'
+      OR (json_extract(payload, '$.result.state') = 'error' AND json_extract(payload, '$.attempted') = 1)`);
   }
 
   hasPending() {

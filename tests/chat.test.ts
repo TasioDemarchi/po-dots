@@ -146,7 +146,7 @@ test('el adaptador NaN usa autenticación interna y solo acepta un texto complet
     assert.equal(body.model, 'deepseek-v4-flash');
     assert.equal(body.messages.at(-1).content, 'Prueba.');
     return Response.json({
-      choices: [{ finish_reason: 'stop', message: { content: 'Respuesta.' } }],
+      choices: [{ finish_reason: 'stop', message: { content: '{"answer":"Respuesta.","action":null}' } }],
       usage: { prompt_tokens: 120, completion_tokens: 4, prompt_tokens_details: { cached_tokens: 0 } },
     });
   });

@@ -4,8 +4,14 @@ import cookie from '@fastify/cookie';
 import fastifyStatic from '@fastify/static';
 import { MAX_MESSAGE } from '../shared/chat.ts';
 import type { Turn } from '../shared/chat.ts';
+import type { CommitmentDecision } from '../shared/commitments.ts';
 import type { Adapter, Completion } from './llm.ts';
 import { Store } from './store.ts';
+import { agenda } from './agenda.ts';
+import { dayAt, defaultZone, validateModelIntent } from './agenda-intent.ts';
+import { googleAuth } from './google-auth.ts';
+import type { GoogleCredentials } from './google-auth.ts';
+import type { CalendarTasks } from './google.ts';
 
 interface Options {
   dbPath: string;
@@ -15,6 +21,9 @@ interface Options {
   adapter?: Adapter;
   dailyLimit?: number;
   mock?: boolean;
+  google?: GoogleCredentials;
+  googleClient?: CalendarTasks;
+  zone?: string;
 }
 
 const sessionCookie = 'po_dots_session';
@@ -36,6 +45,10 @@ export async function buildApp(options: Options) {
     httpOnly: true, secure: origin.startsWith('https:'), sameSite: 'strict' as const, path: '/',
   };
   const sessionToken = (token: string | undefined) => token && /^[A-Za-z0-9_-]{43}$/.test(token) ? token : null;
+  const auth = options.google ? googleAuth(options.google, store, origin, accessKey) : undefined;
+  const zone = options.zone ?? defaultZone;
+  const connected = () => Boolean(options.googleClient || auth?.connected());
+  const schedule = agenda(store, options.googleClient ?? auth?.client, connected, zone);
   let failures = 0;
   let nextAttemptWindow = 0;
 
@@ -85,11 +98,28 @@ export async function buildApp(options: Options) {
     return res.clearCookie(sessionCookie, cookieOptions).code(204).send();
   });
 
+  app.post('/api/google/connect', async (req, res) => {
+    const token = sessionToken(req.cookies[sessionCookie]);
+    if (!auth || !token) return res.code(409).send({ error: 'google_unconfigured' });
+    const start = auth.start(digest(token));
+    res.setCookie('po_dots_google', start.browser, { ...cookieOptions, sameSite: 'lax', path: '/callback', maxAge: 300 });
+    return { url: start.url };
+  });
+
+  app.get<{ Querystring: { state?: string; code?: string } }>('/callback', async (req, res) => {
+    const valid = await auth?.callback(req.cookies.po_dots_google, req.query.state, req.query.code);
+    res.header('cache-control', 'no-store').clearCookie('po_dots_google', { ...cookieOptions, sameSite: 'lax', path: '/callback' });
+    return res.redirect(valid ? '/?google=connected' : '/?google=error', 303);
+  });
+
   app.get<{ Querystring: { before?: number } }>('/api/chat', {
     schema: { querystring: { type: 'object', properties: { before: idSchema }, additionalProperties: false } },
-  }, async (req) => ({ ...store.history(req.query.before), mode: options.mock ? 'mock' : adapter ? 'live' : 'disabled' }));
+  }, async (req) => ({ ...store.history(req.query.before), mode: options.mock ? 'mock' : adapter ? 'live' : 'disabled',
+    google: { configured: Boolean(auth), connected: connected() }, zone }));
 
   async function answer(turn: Turn) {
+    const commitment = schedule.maybeAnswer(turn);
+    if (commitment) return commitment;
     if (!adapter) {
       store.fail(turn.id, 'disabled');
       return store.find(turn.id)!;
@@ -102,13 +132,19 @@ export async function buildApp(options: Options) {
     const started = performance.now();
     let completion: Completion | undefined;
     try {
-      completion = await adapter.complete(store.context(turn));
+      completion = await adapter.complete(store.context(turn), dayAt(turn.createdAt, zone));
     } catch {
       store.fail(turn.id, 'provider');
     } finally {
       store.recordCall(call, Math.round(performance.now() - started), completion);
     }
-    if (completion) store.answer(turn.id, completion.text);
+    if (completion) {
+      if (completion.proposal !== undefined) {
+        const proposal = validateModelIntent(completion.proposal, zone);
+        if (proposal) return schedule.fromModel(turn, proposal);
+        store.answer(turn.id, 'No pude interpretar la propuesta con seguridad. Indicame el título y los datos del compromiso.');
+      } else store.answer(turn.id, completion.text);
+    }
     return store.find(turn.id)!;
   }
 
@@ -142,6 +178,18 @@ export async function buildApp(options: Options) {
     if (store.hasPending()) return res.code(409).send({ error: 'busy' });
     store.retry(turn.id);
     return answer(turn);
+  });
+
+  app.post<{ Params: { id: number }; Body: { decision: CommitmentDecision } }>('/api/chat/:id/commitment', {
+    schema: { params: { type: 'object', required: ['id'], properties: { id: idSchema } },
+      body: { type: 'object', required: ['decision'], additionalProperties: false,
+        properties: { decision: { type: 'string', enum: ['confirm', 'retry', 'dismiss'] } } } },
+  }, async (req, res) => {
+    const turn = store.find(req.params.id);
+    const operation = store.operation(req.params.id);
+    if (!turn || !operation) return res.code(404).send({ error: 'missing' });
+    if (operation.result.state !== 'processing' && store.hasProcessingOperation()) return res.code(409).send({ error: 'busy' });
+    return schedule.change(turn, operation, req.body.decision);
   });
 
   app.setErrorHandler((error, _req, res) => {

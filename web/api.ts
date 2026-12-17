@@ -1,6 +1,8 @@
 import type { History, Turn } from '../shared/chat.ts';
+import type { CommitmentDecision } from '../shared/commitments.ts';
 
-export type ChatPage = History & { mode: 'mock' | 'live' | 'disabled' };
+export type ChatPage = History & { mode: 'mock' | 'live' | 'disabled'; zone: string;
+  google: { configured: boolean; connected: boolean } };
 
 export class ApiError extends Error {
   constructor(readonly status: number, readonly code: string) {
@@ -17,6 +19,7 @@ const messages: Record<string, string> = {
   limit: 'Se alcanzó el límite de solicitudes de las últimas 24 horas.',
   provider: 'El proveedor no respondió correctamente.',
   interrupted: 'Se interrumpió la solicitud antes de guardar la respuesta.',
+  google_unconfigured: 'El cliente de Google OAuth todavía no está configurado.',
 };
 
 export function errorText(error: unknown) {
@@ -48,3 +51,6 @@ export const signIn = (accessKey: string) => request<void>('/session', 'POST', {
 export const signOut = () => request<void>('/session', 'DELETE');
 export const send = (requestId: string, text: string) => request<Turn>('/chat', 'POST', { requestId, text });
 export const retry = (id: number) => request<Turn>(`/chat/${id}/retry`, 'POST');
+export const decideCommitment = (id: number, decision: CommitmentDecision) =>
+  request<Turn>(`/chat/${id}/commitment`, 'POST', { decision });
+export const connectGoogle = () => request<{ url: string }>('/google/connect', 'POST');

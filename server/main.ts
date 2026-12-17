@@ -1,6 +1,7 @@
 import { resolve } from 'node:path';
 import { buildApp } from './app.ts';
 import { nanAdapter } from './llm.ts';
+import { defaultZone } from './agenda-intent.ts';
 import type { Adapter } from './llm.ts';
 
 async function main() {
@@ -34,6 +35,10 @@ async function main() {
       return { text: 'Respuesta de prueba. Tu mensaje quedó guardado.' };
     },
   } : live && nanKey ? nanAdapter(nanKey) : undefined;
+  const clientId = process.env.GOOGLE_CLIENT_ID?.trim();
+  const secret = process.env.GOOGLE_CLIENT_SECRET?.trim();
+  const zone = process.env.PO_DOTS_TIME_ZONE ?? defaultZone;
+  try { new Intl.DateTimeFormat('es-AR', { timeZone: zone }); } catch { throw new Error('Configurá una zona horaria IANA válida.'); }
 
   const app = await buildApp({
     dbPath: process.env.PO_DOTS_DB ?? (mock ? '.data/po-dots.mock.db' : '.data/po-dots.db'),
@@ -43,6 +48,8 @@ async function main() {
     adapter,
     dailyLimit: mock ? 100 : dailyLimit,
     mock,
+    google: clientId && secret ? { clientId, secret } : undefined,
+    zone,
   });
 
   const backend = await app.listen({ host, port: dev ? 0 : port });
@@ -50,7 +57,7 @@ async function main() {
     configLoader: 'native',
     server: {
       host: 'localhost', port: 5173, strictPort: true,
-      proxy: { '/api': { target: backend } },
+      proxy: { '/api': { target: backend }, '/callback': { target: backend } },
     },
   }) : undefined;
   if (ui) await ui.listen();

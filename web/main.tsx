@@ -3,14 +3,13 @@ import type { Dispatch, FormEvent, RefObject, SetStateAction } from 'react';
 import { createRoot } from 'react-dom/client';
 import { MAX_MESSAGE } from '../shared/chat.ts';
 import type { History, Turn } from '../shared/chat.ts';
-import { ApiError, errorText, getHistory, retry, send, signIn, signOut, turnError } from './api.ts';
+import { ApiError, connectGoogle, decideCommitment, errorText, getHistory, retry, send, signIn, signOut, turnError } from './api.ts';
 import type { ChatPage } from './api.ts';
 import { registerWorker, subscribeToReconnect } from './platform.ts';
+import { CommitmentCard } from './commitment.tsx';
+import type { CommitmentDecision } from '../shared/commitments.ts';
 import './styles.css';
 
-const zone = 'America/Argentina/Buenos_Aires';
-const date = new Intl.DateTimeFormat('es-AR', { dateStyle: 'long', timeZone: zone });
-const time = new Intl.DateTimeFormat('es-AR', { hour: '2-digit', minute: '2-digit', timeZone: zone, hourCycle: 'h23' });
 const layoutSize = (element: HTMLElement) =>
   [element.clientWidth, element.clientHeight, element.scrollHeight].join(':');
 
@@ -60,14 +59,17 @@ function SignIn({ onSignIn }: { onSignIn: () => Promise<void> }) {
 function mergeTurns(current: Turn[], incoming: Turn[]) {
   const byId = new Map(current.map((turn) => [turn.id, turn]));
   for (const turn of incoming) {
-    if (byId.get(turn.id)?.status !== 'answered') byId.set(turn.id, turn);
+    const previous = byId.get(turn.id);
+    if (previous?.status !== 'answered' || (turn.answeredAt !== null && turn.answeredAt >= (previous.answeredAt ?? 0))) {
+      byId.set(turn.id, turn);
+    }
   }
   return [...byId.values()].sort((first, second) => first.id - second.id);
 }
 
 function sameTurn(before: Turn | undefined, after: Turn) {
   return before?.id === after.id && before.status === after.status &&
-    before.answer === after.answer && before.error === after.error;
+    before.answer === after.answer && before.error === after.error && before.commitment?.state === after.commitment?.state;
 }
 
 interface ChatProps {
@@ -84,6 +86,7 @@ function Chat({ initial, onExpired, draft, setDraft, request }: ChatProps) {
   const [sending, setSending] = useState(false);
   const [optimistic, setOptimistic] = useState('');
   const [retrying, setRetrying] = useState<number | null>(null);
+  const [acting, setActing] = useState<number | null>(null);
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [historyError, setHistoryError] = useState('');
   const [submitError, setSubmitError] = useState('');
@@ -94,7 +97,10 @@ function Chat({ initial, onExpired, draft, setDraft, request }: ChatProps) {
   const pinned = useRef(true);
   const viewportSize = useRef('');
   const readingSnapshot = useRef<{ height: number; top: number } | null>(null);
-  const pending = history.turns.some((turn) => turn.status === 'pending');
+  const pending = history.turns.some((turn) => turn.status === 'pending' || turn.commitment?.state === 'processing');
+  const zone = initial.zone;
+  const date = new Intl.DateTimeFormat('es-AR', { dateStyle: 'long', timeZone: zone });
+  const time = new Intl.DateTimeFormat('es-AR', { hour: '2-digit', minute: '2-digit', timeZone: zone, hourCycle: 'h23' });
 
   const handleError = useCallback((failure: unknown, report: (message: string) => void) => {
     if (failure instanceof ApiError && failure.status === 401) onExpired();
@@ -115,7 +121,7 @@ function Chat({ initial, onExpired, draft, setDraft, request }: ChatProps) {
         };
       });
       setHistoryError('');
-      return page.turns.some((turn) => turn.status === 'pending');
+      return page.turns.some((turn) => turn.status === 'pending' || turn.commitment?.state === 'processing');
     } catch (failure) {
       handleError(failure, setHistoryError);
       return true;
@@ -230,6 +236,20 @@ function Chat({ initial, onExpired, draft, setDraft, request }: ChatProps) {
     }
   }
 
+  async function commitmentDecision(id: number, decision: CommitmentDecision) {
+    if (acting !== null) return;
+    setActing(id);
+    setSubmitError('');
+    try {
+      replaceTurn(await decideCommitment(id, decision));
+    } catch (failure) {
+      handleError(failure, setSubmitError);
+      void refresh();
+    } finally {
+      setActing(null);
+    }
+  }
+
   return (
     <main className="chat">
       <div className="viewport" ref={viewport} onScroll={onScroll} tabIndex={0} aria-label="Conversación">
@@ -251,7 +271,9 @@ function Chat({ initial, onExpired, draft, setDraft, request }: ChatProps) {
               <div className="assistant-message">
                 <img src="/icon.svg" width="24" height="24" alt="" />
                 <div className="answer">
-                  {turn.status === 'answered' && <p>{turn.answer}</p>}
+                  {turn.commitment ? <CommitmentCard result={turn.commitment} zone={zone} acting={acting === turn.id}
+                    onDecision={(decision) => void commitmentDecision(turn.id, decision)} />
+                    : turn.status === 'answered' && <p>{turn.answer}</p>}
                   {(turn.status === 'pending' || retrying === turn.id) && <p className="muted" role="status">Preparando una respuesta…</p>}
                   {turn.status === 'failed' && retrying !== turn.id && <div className="inline-error" role="status">
                     <p>{turnError(turn.error)}</p>
@@ -302,6 +324,8 @@ function App() {
   const [state, setState] = useState<ChatPage | 'loading' | 'login' | 'error'>('loading');
   const [settingsError, setSettingsError] = useState('');
   const [draft, setDraft] = useState('');
+  const [connecting, setConnecting] = useState(false);
+  const [connectionNotice, setConnectionNotice] = useState(() => new URLSearchParams(location.search).get('google') === 'error');
   const request = useRef<{ id: string; text: string } | null>(null);
   const settings = useRef<HTMLDialogElement>(null);
   const onExpired = useCallback(() => { settings.current?.close(); setState('login'); }, []);
@@ -315,7 +339,10 @@ function App() {
     }
   }, [onExpired]);
 
-  useEffect(() => { void connect(); }, [connect]);
+  useEffect(() => {
+    if (new URLSearchParams(location.search).has('google')) window.history.replaceState(null, '', '/');
+    void connect();
+  }, [connect]);
   const signedIn = typeof state === 'object';
 
   async function leave() {
@@ -331,6 +358,20 @@ function App() {
     }
   }
 
+  async function authorizeGoogle() {
+    if (connecting) return;
+    setConnectionNotice(false);
+    setSettingsError('');
+    setConnecting(true);
+    try {
+      const { url } = await connectGoogle();
+      window.location.assign(url);
+    } catch (failure) {
+      setSettingsError(errorText(failure));
+      setConnecting(false);
+    }
+  }
+
   return <>
     <header className="top">
       <div className="column header-content">
@@ -339,12 +380,13 @@ function App() {
           <span>po-dots</span>
         </div>
         {signedIn && <div className="header-tools">
-          <span className="integration-status">Google desconectado</span>
+          <span className="integration-status">{state.google.connected ? 'Calendar y Tasks conectados' : 'Google desconectado'}</span>
           <button className="icon-button secondary settings-button" aria-label="Ajustes"
             type="button" onClick={() => { setSettingsError(''); settings.current?.showModal(); }}><Icon name="settings" /></button>
         </div>}
       </div>
     </header>
+    {connectionNotice && <p className="column error" role="alert">Google no confirmó la conexión. Podés volver a intentarlo en Ajustes.</p>}
     {state === 'loading' && <main className="centered"><p role="status">Cargando la conversación…</p></main>}
     {state === 'login' && <SignIn onSignIn={connect} />}
     {state === 'error' && <main className="centered"><div className="inline-error">
@@ -357,7 +399,12 @@ function App() {
         <h1 id="settings-title">Ajustes</h1>
         <form method="dialog"><button className="secondary" type="submit">Cerrar</button></form>
       </div>
-      <p className="muted">Calendar, Tasks y Gmail están desconectados.</p>
+      <p className="muted">{signedIn && state.google.connected ? 'Calendar y Tasks conectados.' : 'Calendar y Tasks desconectados.'}</p>
+      <p className="muted">Gmail desconectado.</p>
+      {signedIn && state.google.configured && <button className="secondary sign-out" type="button"
+        onClick={() => void authorizeGoogle()} disabled={connecting}>
+        {state.google.connected ? 'Reconectar Google' : 'Conectar Google'}
+      </button>}
       {settingsError && <p className="error" role="alert">{settingsError}</p>}
       <button className="secondary sign-out" type="button" onClick={() => void leave()}>Cerrar sesión</button>
     </dialog>

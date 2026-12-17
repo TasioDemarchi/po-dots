@@ -7,7 +7,8 @@ Presupuesto máximo 28h, estimaciones orientativas, no compromiso de entrega. Co
   - Prueba mínima completada con NaN, OAuth de Calendar y Tasks y persistencia local. Los límites de caché, presupuesto y disponibilidad del alojamiento se registraron en `HANDOFF.md`.
 - [x] T1 (3h) Base PWA, chat persistente, autenticación y adaptador LLM. Aceptación: hilo único sobrevive reinicio; estados de error; UI según DESIGN.md, tokens únicos, Inter local, componentes compartidos, scroll independiente, compositor multilínea, zoom y foco; APIs de plataforma aisladas.
   - Implementada y probada con mocks y Chromium en Linux. Resultados, comandos y limitaciones en `HANDOFF.md`.
-- [ ] T2 (4h) Calendar y Tasks: lectura, disponibilidad, creación y modificación. Aceptación: casos con fecha relativa, conflicto, duración ambigua, reintento y error; no duplicados ni confirmaciones falsas; tarjetas sin truncamiento y estados de conflicto, procesamiento, error y reintento.
+- [x] T2 (4h) Calendar y Tasks: lectura, disponibilidad, creación y modificación. Aceptación: casos con fecha relativa, conflicto, duración ambigua, reintento y error; no duplicados ni confirmaciones falsas; tarjetas sin truncamiento y estados de conflicto, procesamiento, error y reintento.
+  - Implementada y probada con Google simulado. La comprobación vertical autenticada corresponde a T4.
 - [ ] T3 (3h) Memoria y preferencias confirmadas. Aceptación: guardar, recuperar, corregir y revocar; acciones fuera de autorización requieren consulta; ajustes de memoria y reglas con revocación verificable.
 - [ ] T4 (2h) Prueba vertical y ajustes. Aceptación: registrar compromiso por chat y verificarlo en Google; historial y reglas persistentes.
 
