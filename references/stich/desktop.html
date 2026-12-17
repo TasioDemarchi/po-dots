@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="es-AR"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Tachi AI - Asistente Personal</title>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+      tailwind.config = {
+        darkMode: "class",
+        theme: {
+          extend: {
+            "colors": {
+              "on-tertiary": "#352d3c",
+              "error": "#ffb4ab",
+              "surface-container-high": "#292932",
+              "primary-fixed": "#e8e3c6",
+              "primary-container": "#dcd7ba",
+              "on-background": "#e4e1ee",
+              "outline-variant": "#49473e",
+              "tertiary-fixed": "#ebdef1",
+              "secondary-container": "#4c4724",
+              "on-secondary-fixed": "#201c01",
+              "surface-container-lowest": "#0d0d16",
+              "on-secondary-fixed-variant": "#4c4724",
+              "on-tertiary-container": "#635969",
+              "surface-secondary": "#2A2A37",
+              "on-primary": "#1F1F28",
+              "secondary": "#d0c79a",
+              "surface-container-low": "#2A2A37",
+              "on-secondary": "#353110",
+              "border-subtle": "#363646",
+              "secondary-fixed-dim": "#d0c79a",
+              "inverse-surface": "#e4e1ee",
+              "on-tertiary-fixed": "#201926",
+              "success": "#98BB6C",
+              "inverse-primary": "#625f48",
+              "background": "#1F1F28",
+              "on-surface-variant": "#cac6ba",
+              "primary-fixed-dim": "#ccc7ab",
+              "tertiary-container": "#dfd2e5",
+              "surface-dim": "#12131b",
+              "surface-variant": "#34343d",
+              "error-container": "#93000a",
+              "on-error-container": "#ffdad6",
+              "on-primary-container": "#1F1F28",
+              "surface-container-highest": "#34343d",
+              "surface-container": "#2A2A37",
+              "tertiary": "#fbefff",
+              "secondary-fixed": "#ece3b4",
+              "on-error": "#690005",
+              "on-tertiary-fixed-variant": "#4c4353",
+              "outline": "#949186",
+              "tertiary-fixed-dim": "#cfc2d5",
+              "surface-tint": "#dcd7ba",
+              "on-secondary-container": "#beb68a",
+              "on-primary-fixed-variant": "#4a4732",
+              "on-surface": "#e4e1ee",
+              "surface": "#1F1F28",
+              "on-primary-fixed": "#1e1c0a",
+              "inverse-on-surface": "#302f39",
+              "primary": "#dcd7ba",
+              "primary-hover": "#C8C093",
+              "warning": "#E6C384",
+              "surface-bright": "#393842",
+              "kanagawa-border": "#363646",
+              "kanagawa-success": "#98BB6C",
+              "kanagawa-warning": "#E6C384",
+              "kanagawa-text-muted": "#9E9B93"
+            },
+            "borderRadius": {
+              "DEFAULT": "0.125rem",
+              "lg": "0.25rem",
+              "xl": "0.5rem",
+              "full": "0.75rem"
+            },
+            "spacing": {
+              "gutter": "1rem",
+              "space-xs": "0.25rem",
+              "space-xl": "2.5rem",
+              "margin": "1.5rem",
+              "space-lg": "1.5rem",
+              "space-md": "1rem",
+              "space-sm": "0.5rem"
+            },
+            "fontFamily": {
+              "body-md": ["Inter"],
+              "headline-sm": ["Inter"],
+              "label-sm": ["Inter"],
+              "headline-md": ["Inter"],
+              "headline-xl": ["Inter"],
+              "body-lg": ["Inter"],
+              "label-md": ["Inter"],
+              "body-sm": ["Inter"],
+              "headline-lg-mobile": ["Inter"],
+              "headline-lg": ["Inter"]
+            },
+            "fontSize": {
+              "body-md": ["14px", {"lineHeight": "20px", "fontWeight": "400"}],
+              "headline-sm": ["16px", {"lineHeight": "24px", "fontWeight": "500"}],
+              "label-sm": ["11px", {"lineHeight": "14px", "letterSpacing": "0.02em", "fontWeight": "500"}],
+              "headline-md": ["20px", {"lineHeight": "28px", "letterSpacing": "-0.01em", "fontWeight": "500"}],
+              "headline-xl": ["32px", {"lineHeight": "40px", "letterSpacing": "-0.02em", "fontWeight": "600"}],
+              "body-lg": ["16px", {"lineHeight": "24px", "fontWeight": "400"}],
+              "label-md": ["12px", {"lineHeight": "16px", "letterSpacing": "0.01em", "fontWeight": "500"}],
+              "body-sm": ["13px", {"lineHeight": "18px", "fontWeight": "400"}],
+              "headline-lg-mobile": ["22px", {"lineHeight": "28px", "fontWeight": "600"}],
+              "headline-lg": ["24px", {"lineHeight": "32px", "letterSpacing": "-0.01em", "fontWeight": "600"}]
+            }
+          }
+        }
+      }
+    </script>
+</head>
+<body class="bg-surface text-on-background font-body-md antialiased selection:bg-primary-container selection:text-on-primary-container h-screen flex flex-col overflow-hidden">
+<!-- TopAppBar -->
+<header class="bg-surface text-primary text-headline-sm font-headline-sm flex justify-between items-center w-full px-gutter py-space-sm border-b border-kanagawa-border z-40">
+<div class="flex items-center space-x-3">
+<span class="material-symbols-outlined text-primary" style="font-variation-settings: 'FILL' 1;">smart_toy</span>
+<div class="flex items-center space-x-3">
+<span class="text-headline-md font-headline-md font-extrabold text-on-surface">Tachi AI</span>
+<span class="hidden md:flex items-center space-x-1.5 text-xs text-kanagawa-text-muted bg-surface-container px-2 py-0.5 rounded border border-kanagawa-border">
+<span class="w-1.5 h-1.5 rounded-full bg-kanagawa-success"></span>
+<span>Sincronizado con Google Calendar y Gmail</span>
+</span>
+</div>
+</div>
+<div class="flex items-center space-x-2">
+<button aria-label="Configuración" class="p-2 text-on-surface-variant hover:bg-surface-container hover:text-primary rounded-lg transition-colors duration-200">
+<span class="material-symbols-outlined">settings</span>
+</button>
+</div>
+</header>
+<!-- Main Content Container -->
+<main class="flex-1 overflow-y-auto px-4 py-space-xl pb-32">
+<div class="max-w-[800px] mx-auto space-y-8">
+<!-- Date Separator: Ayer -->
+<div class="flex items-center justify-center my-6">
+<div class="border-t border-kanagawa-border flex-grow max-w-xs"></div>
+<span class="px-4 text-xs font-label-md text-kanagawa-text-muted tracking-wide">Ayer</span>
+<div class="border-t border-kanagawa-border flex-grow max-w-xs"></div>
+</div>
+<!-- Scenario 1: Availability & Event Creation -->
+<!-- User Message -->
+<div class="flex justify-end">
+<div class="bg-surface-container text-on-surface rounded-xl p-space-md max-w-xl border border-kanagawa-border shadow-none">
+<p class="text-body-md">¿Tengo libre el jueves a las 18:30?</p>
+</div>
+</div>
+<!-- Assistant Message -->
+<div class="flex items-start space-x-3">
+<div class="w-7 h-7 rounded-full bg-primary-container flex items-center justify-center text-on-primary flex-shrink-0 mt-0.5">
+<span class="material-symbols-outlined text-sm" style="font-variation-settings: 'FILL' 1;">smart_toy</span>
+</div>
+<div class="space-y-3 max-w-2xl w-full">
+<div class="text-on-surface text-body-md">
+<p>Sí, tenés libre desde las 17:00.</p>
+</div>
+</div>
+</div>
+<!-- User follow-up for Scenario 1 -->
+<div class="flex justify-end">
+<div class="bg-surface-container text-on-surface rounded-xl p-space-md max-w-xl border border-kanagawa-border">
+<p class="text-body-md">Agendame el cumpleaños de Catalina.</p>
+</div>
+</div>
+<!-- Assistant Confirmation Card -->
+<div class="flex items-start space-x-3">
+<div class="w-7 h-7 rounded-full bg-primary-container flex items-center justify-center text-on-primary flex-shrink-0 mt-0.5">
+<span class="material-symbols-outlined text-sm" style="font-variation-settings: 'FILL' 1;">smart_toy</span>
+</div>
+<div class="space-y-3 max-w-md w-full">
+<div class="text-on-surface text-body-md">
+<p>Listo, agendé el cumpleaños de Catalina.</p>
+</div>
+<!-- Compact Inline Confirmation Card -->
+<div class="bg-surface-container-low border border-kanagawa-border rounded-xl p-4 space-y-3">
+<div class="flex items-center justify-between">
+<div class="flex items-center space-x-2">
+<span class="material-symbols-outlined text-kanagawa-success text-lg" style="font-variation-settings: 'FILL' 1;">event_available</span>
+<span class="font-headline-sm text-on-surface text-sm">Cumpleaños de Catalina</span>
+</div>
+</div>
+<div class="text-xs text-kanagawa-text-muted space-y-1.5">
+<div class="flex items-center space-x-2">
+<span class="material-symbols-outlined text-sm">schedule</span>
+<span>Jueves · 18:30 hs</span>
+</div>
+<div class="flex items-center space-x-2">
+<span class="material-symbols-outlined text-sm">hourglass_empty</span>
+<span>Duración: 1 hora</span>
+</div>
+<div class="flex items-center space-x-2 text-kanagawa-success">
+<span class="material-symbols-outlined text-sm">calendar_month</span>
+<span>Google Calendar · Sincronizado</span>
+</div>
+</div>
+</div>
+</div>
+</div>
+<!-- Date Separator: Hoy -->
+<div class="flex items-center justify-center my-6">
+<div class="border-t border-kanagawa-border flex-grow max-w-xs"></div>
+<span class="px-4 text-xs font-label-md text-kanagawa-text-muted tracking-wide">Hoy</span>
+<div class="border-t border-kanagawa-border flex-grow max-w-xs"></div>
+</div>
+<!-- Scenario 2: Morning Briefing & Habit Check-in -->
+<div class="flex items-start space-x-3">
+<div class="w-7 h-7 rounded-full bg-primary-container flex items-center justify-center text-on-primary flex-shrink-0 mt-0.5">
+<span class="material-symbols-outlined text-sm" style="font-variation-settings: 'FILL' 1;">smart_toy</span>
+</div>
+<div class="space-y-4 max-w-2xl w-full">
+<div class="text-on-surface text-body-md space-y-2">
+<p>Buen día, Tachi. Hoy tenés una clase virtual a las 10:00 y la entrega de una PC a las 17:00.</p>
+</div>
+<!-- Upcoming Commitments Card -->
+<div class="bg-surface-container-low border border-kanagawa-border rounded-xl p-4 space-y-3">
+<div class="text-xs font-label-md text-kanagawa-text-muted uppercase tracking-wider">Agenda para hoy</div>
+<div class="space-y-2">
+<div class="flex items-center justify-between py-1.5 border-b border-kanagawa-border/50 text-sm">
+<div class="flex items-center space-x-3">
+<span class="text-xs text-primary font-mono">10:00</span>
+<span class="text-on-surface">Clase virtual</span>
+</div>
+<span class="text-xs text-kanagawa-text-muted">Google Meet</span>
+</div>
+<div class="flex items-center justify-between py-1.5 text-sm">
+<div class="flex items-center space-x-3">
+<span class="text-xs text-kanagawa-warning font-mono">17:00</span>
+<span class="text-on-surface">Entrega de PC</span>
+</div>
+<span class="text-xs text-kanagawa-text-muted">Oficina</span>
+</div>
+</div>
+</div>
+</div>
+</div>
+<!-- Assistant Gift Memory -->
+<div class="flex items-start space-x-3">
+<div class="w-7 h-7 rounded-full bg-primary-container flex items-center justify-center text-on-primary flex-shrink-0 mt-0.5">
+<span class="material-symbols-outlined text-sm" style="font-variation-settings: 'FILL' 1;">smart_toy</span>
+</div>
+<div class="space-y-3 max-w-2xl w-full">
+<div class="text-on-surface text-body-md">
+<p>Mañana es el cumpleaños de Catalina. Recuerdo que le gusta el perfume de vainilla. Podría ser una buena opción de regalo.</p>
+</div>
+</div>
+</div>
+<!-- Assistant Habit Check-in -->
+<div class="flex items-start space-x-3">
+<div class="w-7 h-7 rounded-full bg-primary-container flex items-center justify-center text-on-primary flex-shrink-0 mt-0.5">
+<span class="material-symbols-outlined text-sm" style="font-variation-settings: 'FILL' 1;">smart_toy</span>
+</div>
+<div class="space-y-3 max-w-2xl w-full">
+<div class="text-on-surface text-body-md">
+<p>¿Pudiste entrenar hoy?</p>
+</div>
+</div>
+</div>
+<!-- User Response to Habit Check-in -->
+<div class="flex justify-end">
+<div class="bg-surface-container text-on-surface rounded-xl p-space-md max-w-xl border border-kanagawa-border">
+<p class="text-body-md">Sí, hice una hora de calistenia.</p>
+</div>
+</div>
+<!-- Assistant Habit Confirmation -->
+<div class="flex items-start space-x-3">
+<div class="w-7 h-7 rounded-full bg-primary-container flex items-center justify-center text-on-primary flex-shrink-0 mt-0.5">
+<span class="material-symbols-outlined text-sm" style="font-variation-settings: 'FILL' 1;">smart_toy</span>
+</div>
+<div class="space-y-3 max-w-2xl w-full">
+<div class="text-on-surface text-body-md flex items-center space-x-2">
+<span class="material-symbols-outlined text-kanagawa-success text-base" style="font-variation-settings: 'FILL' 1;">check_circle</span>
+<p>Registrado. Es tu tercera sesión de esta semana.</p>
+</div>
+</div>
+</div>
+<!-- Scenario 3: Proactive Email Capture Message -->
+<div class="flex items-start space-x-3">
+<div class="w-7 h-7 rounded-full bg-primary-container flex items-center justify-center text-on-primary flex-shrink-0 mt-0.5">
+<span class="material-symbols-outlined text-sm" style="font-variation-settings: 'FILL' 1;">smart_toy</span>
+</div>
+<div class="space-y-4 max-w-2xl w-full">
+<div class="text-on-surface text-body-md">
+<p>Recibiste un correo sobre una clase de Arquitectura de Software para el próximo martes a las 19:00. ¿Querés que la agende?</p>
+</div>
+<!-- Inline Proposal Buttons Card -->
+<div class="bg-surface-container-low border border-kanagawa-border rounded-xl p-4 space-y-3">
+<div class="flex items-center justify-between">
+<span class="font-headline-sm text-on-surface text-sm">Clase de Arquitectura de Software</span>
+</div>
+<div class="text-xs text-kanagawa-text-muted space-y-1">
+<div class="flex items-center space-x-2">
+<span class="material-symbols-outlined text-sm">mail</span>
+<span>Fuente: Gmail</span>
+</div>
+<div class="flex items-center space-x-2">
+<span class="material-symbols-outlined text-sm">schedule</span>
+<span>Martes · 19:00 hs</span>
+</div>
+</div>
+<div class="flex flex-wrap gap-2 pt-2">
+<button class="px-3 py-1.5 bg-primary hover:bg-primary-hover text-on-primary text-xs font-label-md rounded transition-colors flex items-center space-x-1.5" onclick="handleAction('agendar')">
+<span class="material-symbols-outlined text-sm">event</span>
+<span>Agendar</span>
+</button>
+<button class="px-3 py-1.5 bg-surface-container-high text-on-surface-variant text-xs font-label-md rounded border border-kanagawa-border hover:bg-surface-container-highest hover:text-on-surface transition-colors" onclick="handleAction('ignorar')">
+                            Ignorar
+                        </button>
+<button class="px-3 py-1.5 bg-surface-container-high text-on-surface-variant text-xs font-label-md rounded border border-kanagawa-border hover:bg-surface-container-highest hover:text-on-surface transition-colors" onclick="handleAction('siempre')">
+                            Agendar siempre las clases de este curso
+                        </button>
+</div>
+</div>
+</div>
+</div>
+<!-- Learned Preference Confirmation -->
+<div class="flex items-start space-x-3" id="feedback-container">
+<div class="w-7 h-7 rounded-full bg-primary-container flex items-center justify-center text-on-primary flex-shrink-0 mt-0.5">
+<span class="material-symbols-outlined text-sm" style="font-variation-settings: 'FILL' 1;">smart_toy</span>
+</div>
+<div class="space-y-2 max-w-2xl w-full">
+<div class="text-body-sm text-kanagawa-text-muted flex flex-wrap items-center gap-2" id="feedback-text">
+<span class="material-symbols-outlined text-base text-kanagawa-success">done_all</span>
+<span>Preferencia guardada: agendar siempre las clases de este curso.</span>
+<button class="text-primary hover:underline text-xs font-label-md ml-1" onclick="document.getElementById('feedback-container').classList.add('hidden')">Deshacer</button>
+</div>
+</div>
+</div>
+</div>
+</main>
+<!-- BottomNavBar (Persistent Message Composer) -->
+<nav class="fixed bottom-0 left-0 w-full z-50 flex items-center px-gutter py-space-sm bg-surface/80 backdrop-blur-md">
+<div class="max-w-[800px] mx-auto w-full">
+<div class="flex items-end justify-between w-full bg-surface-container rounded-xl p-space-xs border border-kanagawa-border">
+<div class="flex items-center flex-1 px-3 py-1.5">
+<textarea class="w-full bg-transparent border-none text-on-surface placeholder-kanagawa-text-muted focus:outline-none focus:ring-0 text-body-md resize-none leading-5" placeholder="Escribir mensaje..." rows="1"></textarea>
+</div>
+<button aria-label="Enviar mensaje" class="p-2 bg-primary hover:bg-primary-hover text-on-primary rounded-lg transition-all duration-200 active:scale-98 flex items-center justify-center flex-shrink-0">
+<span class="material-symbols-outlined text-sm" style="font-variation-settings: 'FILL' 1;">send</span>
+</button>
+</div>
+</div>
+</nav>
+<script>
+        function handleAction(type) {
+            const feedbackContainer = document.getElementById('feedback-container');
+            const feedbackText = document.getElementById('feedback-text');
+            
+            feedbackContainer.classList.remove('hidden');
+            
+            if (type === 'agendar') {
+                feedbackText.innerHTML = '<span class="material-symbols-outlined text-base text-kanagawa-success">event_available</span><span>Clase agendada correctamente para el próximo martes a las 19:00 hs.</span>';
+            } else if (type === 'ignorar') {
+                feedbackText.innerHTML = '<span class="material-symbols-outlined text-base text-kanagawa-text-muted">block</span><span>Sugerencia descartada.</span>';
+            } else if (type === 'siempre') {
+                feedbackText.innerHTML = '<span class="material-symbols-outlined text-base text-kanagawa-success">done_all</span><span>Preferencia guardada: agendar siempre las clases de este curso.</span><button class="text-primary hover:underline text-xs font-label-md ml-1" onclick="document.getElementById(\'feedback-container\').classList.add(\'hidden\')">Deshacer</button>';
+            }
+            
+            window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
+        }
+    </script>
+</body></html>

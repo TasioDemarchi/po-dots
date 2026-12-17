@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="es-AR"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" name="viewport"/>
+<title>Tachi AI</title>
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "surface-secondary": "#2A2A37",
+            "background": "#12131b",
+            "on-background": "#e4e1ee",
+            "inverse-primary": "#625f48",
+            "surface-container-highest": "#34343d",
+            "inverse-surface": "#e4e1ee",
+            "surface-bright": "#393842",
+            "on-secondary-fixed-variant": "#4c4724",
+            "secondary": "#d0c79a",
+            "on-surface-variant": "#cac6ba",
+            "surface-tint": "#ccc7ab",
+            "on-secondary": "#353110",
+            "surface-container-lowest": "#0d0d16",
+            "on-secondary-container": "#beb68a",
+            "tertiary-fixed": "#ebdef1",
+            "tertiary-fixed-dim": "#cfc2d5",
+            "on-primary": "#33311d",
+            "surface-container-high": "#292932",
+            "error-container": "#93000a",
+            "inverse-on-surface": "#302f39",
+            "success": "#98BB6C",
+            "on-primary-fixed": "#1e1c0a",
+            "secondary-container": "#4c4724",
+            "on-tertiary-fixed": "#201926",
+            "primary-fixed-dim": "#ccc7ab",
+            "warning": "#E6C384",
+            "surface-variant": "#34343d",
+            "tertiary": "#fbefff",
+            "secondary-fixed": "#ece3b4",
+            "error": "#ffb4ab",
+            "surface-container": "#1f1f28",
+            "on-primary-container": "#605d46",
+            "on-primary-fixed-variant": "#4a4732",
+            "secondary-fixed-dim": "#d0c79a",
+            "on-error": "#690005",
+            "on-tertiary-fixed-variant": "#4c4353",
+            "surface-dim": "#12131b",
+            "on-tertiary": "#352d3c",
+            "surface": "#12131b",
+            "on-secondary-fixed": "#201c01",
+            "outline-variant": "#49473e",
+            "primary-container": "#dcd7ba",
+            "tertiary-container": "#dfd2e5",
+            "on-tertiary-container": "#635969",
+            "outline": "#949186",
+            "on-surface": "#e4e1ee",
+            "primary": "#f9f3d5",
+            "primary-fixed": "#e8e3c6",
+            "on-error-container": "#ffdad6",
+            "border-subtle": "#363646",
+            "surface-container-low": "#1b1b24"
+          },
+          "borderRadius": {
+            "DEFAULT": "0.125rem",
+            "lg": "0.25rem",
+            "xl": "0.5rem",
+            "full": "0.75rem"
+          },
+          "spacing": {
+            "gutter": "1rem",
+            "space-xl": "2.5rem",
+            "space-xs": "0.25rem",
+            "space-lg": "1.5rem",
+            "space-sm": "0.5rem",
+            "margin": "1.5rem",
+            "space-md": "1rem"
+          },
+          "fontFamily": {
+            "body-sm": ["Inter"],
+            "body-lg": ["Inter"],
+            "headline-lg": ["Inter"],
+            "headline-xl": ["Inter"],
+            "headline-sm": ["Inter"],
+            "label-md": ["Inter"],
+            "label-sm": ["Inter"],
+            "headline-md": ["Inter"],
+            "headline-lg-mobile": ["Inter"],
+            "body-md": ["Inter"]
+          },
+          "fontSize": {
+            "body-sm": ["13px", { "lineHeight": "18px", "fontWeight": "400" }],
+            "body-lg": ["16px", { "lineHeight": "24px", "fontWeight": "400" }],
+            "headline-lg": ["24px", { "lineHeight": "32px", "letterSpacing": "-0.01em", "fontWeight": "600" }],
+            "headline-xl": ["32px", { "lineHeight": "40px", "letterSpacing": "-0.02em", "fontWeight": "600" }],
+            "headline-sm": ["16px", { "lineHeight": "24px", "fontWeight": "500" }],
+            "label-md": ["12px", { "lineHeight": "16px", "letterSpacing": "0.01em", "fontWeight": "500" }],
+            "label-sm": ["11px", { "lineHeight": "14px", "letterSpacing": "0.02em", "fontWeight": "500" }],
+            "headline-md": ["20px", { "lineHeight": "28px", "letterSpacing": "-0.01em", "fontWeight": "500" }],
+            "headline-lg-mobile": ["22px", { "lineHeight": "28px", "fontWeight": "600" }],
+            "body-md": ["14px", { "lineHeight": "20px", "fontWeight": "400" }]
+          }
+        }
+      }
+    }
+  </script>
+<style>
+    .material-symbols-outlined {
+      font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 20;
+      user-select: none;
+    }
+    /* Custom scrollbar for clean Kanagawa minimal feel */
+    ::-webkit-scrollbar {
+      width: 4px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #363646;
+      border-radius: 2px;
+    }
+    body {
+      overscroll-behavior-y: none;
+    }
+  </style>
+</head>
+<body class="bg-surface-container text-on-surface font-body-md text-body-md antialiased selection:bg-primary-container selection:text-on-primary-fixed overflow-x-hidden">
+<div class="flex flex-col h-[100dvh] w-full max-w-[390px] mx-auto bg-surface-container relative overflow-hidden">
+<!-- TopAppBar -->
+<header class="bg-surface dark:bg-surface border-b border-border-subtle dark:border-border-subtle shrink-0 z-20 pt-[env(safe-area-inset-top)]">
+<div class="flex justify-between items-center w-full px-margin max-w-4xl mx-auto h-14">
+<div class="flex items-center gap-space-sm">
+<div class="w-8 h-8 rounded-lg bg-surface-secondary border border-border-subtle flex items-center justify-center text-primary dark:text-primary">
+<span class="material-symbols-outlined text-[18px]" data-icon="auto_awesome">auto_awesome</span>
+</div>
+<div class="flex items-center gap-space-sm">
+<h1 class="font-headline-md text-headline-md text-on-surface dark:text-on-surface font-semibold tracking-tight">Tachi AI</h1>
+<div class="flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-surface-secondary border border-border-subtle">
+<span class="w-1.5 h-1.5 rounded-full bg-success shrink-0"></span>
+<span class="font-label-sm text-label-sm text-on-surface-variant">Sincronizado</span>
+</div>
+</div>
+</div>
+<button aria-label="Configuración" class="min-w-[44px] min-h-[44px] -mr-2 flex items-center justify-center rounded-lg text-on-surface-variant dark:text-on-surface-variant hover:bg-surface-secondary dark:hover:bg-surface-secondary hover:text-on-surface dark:hover:text-on-surface transition-colors duration-150" type="button">
+<span class="material-symbols-outlined text-[20px]" data-icon="settings">settings</span>
+</button>
+</div>
+</header>
+<!-- Chat Conversation Stream -->
+<main class="flex-1 overflow-y-auto px-space-md py-space-lg space-y-space-lg scroll-smooth" id="chat-stream">
+<!-- Date Separator: Ayer -->
+<div class="flex items-center gap-space-sm">
+<div class="h-px flex-1 bg-border-subtle"></div>
+<span class="font-label-sm text-label-sm text-outline px-space-xs">Ayer</span>
+<div class="h-px flex-1 bg-border-subtle"></div>
+</div>
+<!-- User Message 1 -->
+<div class="flex justify-end">
+<div class="max-w-[85%] bg-surface-secondary border border-border-subtle text-primary-container px-space-md py-3 rounded-xl rounded-tr-lg">
+<p class="font-body-md text-body-md">¿Tengo libre el jueves a las 18:30?</p>
+</div>
+</div>
+<!-- Assistant Message 1 (Directly on #1F1F28, no bubble) -->
+<div class="flex items-start gap-space-sm pr-space-sm">
+<div class="w-6 h-6 rounded-lg bg-primary-container text-on-primary-fixed flex items-center justify-center shrink-0 mt-0.5">
+<span class="material-symbols-outlined text-[15px]" data-icon="auto_awesome">auto_awesome</span>
+</div>
+<div class="flex-1 min-w-0">
+<p class="font-body-md text-body-md text-on-surface leading-relaxed">
+            Sí, tenés ese espacio libre. ¿Querés que agende algo?
+          </p>
+</div>
+</div>
+<!-- User Message 2 -->
+<div class="flex justify-end">
+<div class="max-w-[85%] bg-surface-secondary border border-border-subtle text-primary-container px-space-md py-3 rounded-xl rounded-tr-lg">
+<p class="font-body-md text-body-md">Agendá el Cumpleaños de Catalina para ese día a las 18:30.</p>
+</div>
+</div>
+<!-- Assistant Message 2 + Inline Event Card -->
+<div class="flex items-start gap-space-sm pr-space-sm">
+<div class="w-6 h-6 rounded-lg bg-primary-container text-on-primary-fixed flex items-center justify-center shrink-0 mt-0.5">
+<span class="material-symbols-outlined text-[15px]" data-icon="auto_awesome">auto_awesome</span>
+</div>
+<div class="flex-1 min-w-0 space-y-space-sm">
+<p class="font-body-md text-body-md text-on-surface leading-relaxed">
+            Listo, evento creado y sincronizado correctamente.
+          </p>
+<!-- Compact Inline Event Card -->
+<div class="bg-surface-secondary border border-border-subtle rounded-xl p-space-md space-y-space-sm">
+<div class="flex items-start justify-between gap-space-sm">
+<div class="flex items-center gap-2 min-w-0">
+<span class="material-symbols-outlined text-[18px] text-primary-container shrink-0" data-icon="event">event</span>
+<h2 class="font-headline-sm text-headline-sm text-primary-container truncate">Cumpleaños de Catalina</h2>
+</div>
+<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-surface-container border border-border-subtle text-success font-label-sm text-label-sm shrink-0">
+<span class="w-1.5 h-1.5 rounded-full bg-success"></span>
+                Sincronizado
+              </span>
+</div>
+<div class="space-y-1 pl-6">
+<p class="font-body-sm text-body-sm text-on-surface-variant">Jueves · 18:30 hs (1 hora)</p>
+<p class="font-label-md text-label-md text-outline">Google Calendar (Principal)</p>
+</div>
+</div>
+</div>
+</div>
+<!-- Date Separator: Hoy -->
+<div class="flex items-center gap-space-sm pt-space-xs">
+<div class="h-px flex-1 bg-border-subtle"></div>
+<span class="font-label-sm text-label-sm text-outline px-space-xs">Hoy</span>
+<div class="h-px flex-1 bg-border-subtle"></div>
+</div>
+<!-- Assistant Message 3 + Inline Agenda Card -->
+<div class="flex items-start gap-space-sm pr-space-sm">
+<div class="w-6 h-6 rounded-lg bg-primary-container text-on-primary-fixed flex items-center justify-center shrink-0 mt-0.5">
+<span class="material-symbols-outlined text-[15px]" data-icon="auto_awesome">auto_awesome</span>
+</div>
+<div class="flex-1 min-w-0 space-y-space-sm">
+<p class="font-body-md text-body-md text-on-surface leading-relaxed">
+            Buen día. Hoy tenés una clase virtual a las 10:00 y la entrega de una PC a las 17:00. Además, mañana es el cumpleaños de Catalina. Recuerdo que le gusta el perfume de vainilla.
+          </p>
+<!-- Compact Inline Agenda Card -->
+<div class="bg-surface-secondary border border-border-subtle rounded-xl p-space-md space-y-space-sm">
+<div class="flex items-center justify-between border-b border-border-subtle pb-2">
+<span class="font-label-sm text-label-sm text-secondary tracking-wider">AGENDA PARA HOY</span>
+<span class="material-symbols-outlined text-[16px] text-outline" data-icon="calendar_today">calendar_today</span>
+</div>
+<div class="space-y-2.5">
+<div class="flex items-baseline gap-space-sm">
+<span class="font-label-md text-label-md text-primary-container tabular-nums shrink-0">10:00</span>
+<span class="font-body-sm text-body-sm text-on-surface">Clase virtual — <span class="text-on-surface-variant">Google Meet</span></span>
+</div>
+<div class="h-px bg-border-subtle/60"></div>
+<div class="flex items-baseline gap-space-sm">
+<span class="font-label-md text-label-md text-primary-container tabular-nums shrink-0">17:00</span>
+<span class="font-body-sm text-body-sm text-on-surface">Entrega de PC — <span class="text-on-surface-variant">Oficina</span></span>
+</div>
+</div>
+</div>
+</div>
+</div>
+<!-- Assistant Message 4 -->
+<div class="flex items-start gap-space-sm pr-space-sm">
+<div class="w-6 h-6 rounded-lg bg-primary-container text-on-primary-fixed flex items-center justify-center shrink-0 mt-0.5">
+<span class="material-symbols-outlined text-[15px]" data-icon="auto_awesome">auto_awesome</span>
+</div>
+<div class="flex-1 min-w-0">
+<p class="font-body-md text-body-md text-on-surface leading-relaxed">
+            ¿Pudiste entrenar hoy?
+          </p>
+</div>
+</div>
+<!-- User Message 3 -->
+<div class="flex justify-end pb-space-sm">
+<div class="max-w-[85%] bg-surface-secondary border border-border-subtle text-primary-container px-space-md py-3 rounded-xl rounded-tr-lg">
+<p class="font-body-md text-body-md">Sí, hice una hora de calistenia.</p>
+</div>
+</div>
+</main>
+<!-- Bottom Persistent Multiline Message Composer -->
+<footer class="shrink-0 bg-surface-container border-t border-border-subtle px-space-md py-space-sm pb-[calc(0.5rem+env(safe-area-inset-bottom))] z-20">
+<form class="flex items-end gap-space-sm bg-surface-secondary border border-border-subtle rounded-xl p-1.5 focus-within:border-primary-container transition-colors duration-150" id="composer-form">
+<textarea class="flex-1 bg-transparent border-0 focus:ring-0 text-primary-container placeholder:text-outline font-body-md text-body-md resize-none py-2.5 px-2.5 max-h-28 leading-5" id="message-input" placeholder="Escribir mensaje..." rows="1"></textarea>
+<button aria-label="Enviar mensaje" class="min-w-[44px] min-h-[44px] rounded-lg bg-primary-container hover:bg-secondary text-on-primary-fixed flex items-center justify-center shrink-0 transition-colors duration-150" type="submit">
+<span class="material-symbols-outlined text-[20px]" data-icon="arrow_upward">arrow_upward</span>
+</button>
+</form>
+</footer>
+</div>
+<script>
+    const form = document.getElementById('composer-form');
+    const input = document.getElementById('message-input');
+    const chatStream = document.getElementById('chat-stream');
+
+    // Auto-resize textarea
+    input.addEventListener('input', () => {
+      input.style.height = 'auto';
+      input.style.height = Math.min(input.scrollHeight, 112) + 'px';
+    });
+
+    // Submit on Enter (without Shift)
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        form.dispatchEvent(new Event('submit'));
+      }
+    });
+
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const text = input.value.trim();
+      if (!text) return;
+
+      const wrapper = document.createElement('div');
+      wrapper.className = 'flex justify-end pb-space-sm';
+
+      const bubble = document.createElement('div');
+      bubble.className = 'max-w-[85%] bg-surface-secondary border border-border-subtle text-primary-container px-space-md py-3 rounded-xl rounded-tr-lg';
+
+      const p = document.createElement('p');
+      p.className = 'font-body-md text-body-md whitespace-pre-wrap break-words';
+      p.textContent = text;
+
+      bubble.appendChild(p);
+      wrapper.appendChild(bubble);
+      chatStream.appendChild(wrapper);
+
+      input.value = '';
+      input.style.height = 'auto';
+      chatStream.scrollTop = chatStream.scrollHeight;
+    });
+
+    // Scroll to bottom on initial load
+    chatStream.scrollTop = chatStream.scrollHeight;
+  </script>
+</body></html>
