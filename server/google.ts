@@ -1,4 +1,5 @@
 import type { Commitment } from '../shared/commitments.ts';
+import { shiftDay } from './agenda-intent.ts';
 
 export interface GoogleEvent extends Commitment {
   kind: 'event';
@@ -124,7 +125,11 @@ export function googleClient(accessToken: () => Promise<string>, fetcher = fetch
     },
     async tasks(query) {
       const filters: Record<string, string> = { maxResults: '100', showCompleted: 'true', showHidden: 'true', showDeleted: 'false' };
-      if (query?.day) { filters.dueMin = `${query.day}T00:00:00Z`; filters.dueMax = `${query.day}T23:59:59Z`; }
+      if (query?.day) {
+        filters.dueMin = `${query.day}T00:00:00Z`;
+        // Google filters by date; a timestamp later on the same day can still exclude it.
+        filters.dueMax = `${shiftDay(query.day, 1)}T00:00:00Z`;
+      }
       return (await list<WireTask>(tasks, filters)).filter((item) => !item.deleted).map(googleTask)
         .filter((task) => query?.all || !query?.day || task.date === query.day);
     },

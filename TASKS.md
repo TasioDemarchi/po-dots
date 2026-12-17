@@ -11,7 +11,8 @@ Presupuesto máximo 28h, estimaciones orientativas, no compromiso de entrega. Co
   - Implementada y probada con Google simulado. La comprobación vertical autenticada corresponde a T4.
 - [x] T3 (3h) Memoria y preferencias confirmadas. Aceptación: guardar, recuperar, corregir y revocar; acciones fuera de autorización requieren consulta; ajustes de memoria y reglas con revocación verificable.
   - Implementada y probada desde el chat y Ajustes. La regla confirmada completa la duración del título exacto y conserva la confirmación de escrituras en Google.
-- [ ] T4 (2h) Prueba vertical y ajustes. Aceptación: registrar compromiso por chat y verificarlo en Google; historial y reglas persistentes.
+- [x] T4 (2h) Prueba vertical y ajustes. Aceptación: registrar compromiso por chat y verificarlo en Google; historial y reglas persistentes.
+  - La tarea creada por chat apareció en Google Tasks. Tras corregir el límite de fecha, la agenda volvió a mostrar esa misma tarea después de reiniciar. Persistencia de reglas verificada en SQLite con una base de prueba.
 
 ## Semana 2 — 14h
 - [ ] T5 (4h) Scheduler, avisos contextuales y seguimiento simple de hábitos. Aceptación: avisos deduplicados, horarios respetados, reinicio recuperable; prueba real de notificación con app cerrada en plataformas disponibles; documentar matriz Android/Windows/Linux y limitaciones.
@@ -40,6 +41,7 @@ No añadir horas a las 28h: reservar tiempo de las tareas existentes para handof
 - [ ] R1: T0–T1, viabilidad y base persistente.
   - Implementado y probado. Entrega a Antigravity y aprobación pendientes.
 - [ ] R2: T2–T4, Google Calendar/Tasks, OAuth, memoria y flujo vertical.
+  - Implementado y probado. Entrega a Antigravity y aprobación pendientes.
 - [ ] R3: T5–T6, proactividad, hábitos simples y Gmail.
 - [ ] R4: T7, contexto, compactación y consumo.
 - [ ] R5: T8, integración final, seguridad y despliegue; revisar regresiones y hallazgos pendientes, sin repetir revisiones completas innecesariamente.

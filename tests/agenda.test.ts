@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { buildApp } from '../server/app.ts';
 import { dayAt, defaultZone, localIso, shiftDay } from '../server/agenda-intent.ts';
 import type { CalendarTasks, GoogleEvent, GoogleTask } from '../server/google.ts';
-import { GoogleError } from '../server/google.ts';
+import { GoogleError, googleClient } from '../server/google.ts';
 import { googleAuth } from '../server/google-auth.ts';
 import { Store } from '../server/store.ts';
 import type { Turn } from '../shared/chat.ts';
@@ -144,6 +144,19 @@ test('Tasks recupera la respuesta perdida sin insertar dos veces y permite modif
   const complete = await chat.send('Completá la tarea "Ensayo de Tasks"');
   assert.equal((await chat.decision(complete.id, 'confirm')).commitment?.state, 'confirmed');
   assert.equal(fake.tasks[0].completed, true);
+});
+
+test('Tasks consulta hasta el inicio del día siguiente y devuelve solo la fecha pedida', async () => {
+  const day = '2026-12-31';
+  const sameDay = { id: 'target-task', title: 'Tarea ficticia', due: `${day}T00:00:00.000Z` };
+  const nextDay = { id: 'adjacent-task', title: 'Otra tarea ficticia', due: '2027-01-01T00:00:00.000Z' };
+  const client = googleClient(async () => 'fixture', async (input) => {
+    const { searchParams } = new URL(String(input));
+    assert.equal(searchParams.get('dueMin'), `${day}T00:00:00Z`);
+    assert.equal(searchParams.get('dueMax'), '2027-01-01T00:00:00Z');
+    return Response.json({ items: [sameDay, nextDay] });
+  });
+  assert.deepEqual((await client.tasks({ day })).map(({ id }) => id), [sameDay.id]);
 });
 
 test('OAuth exige sesión vigente, estado y navegador; conserva el refresh cifrado', async () => {
