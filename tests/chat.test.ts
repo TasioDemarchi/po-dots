@@ -77,10 +77,10 @@ test('un hilo y su sesión sobreviven reinicios y el historial pagina en orden',
   assert.equal(older.hasOlder, false);
 });
 
-test('un fallo se guarda, la repetición del envío es idempotente y el reintento respeta el límite', async (t) => {
+test('un fallo se guarda, la repetición es idempotente y el adaptador responde sin configurar un límite diario', async (t) => {
   let calls = 0;
   const app = await buildApp({
-    ...options, dailyLimit: 2,
+    ...options,
     adapter: {
       model: 'mock',
       async complete(messages) {
@@ -107,9 +107,10 @@ test('un fallo se guarda, la repetición del envío es idempotente y el reintent
   assert.equal(answered.id, failed.id);
   assert.equal(answered.answer, 'Respuesta ficticia.');
   assert.equal((await app.inject(route)).json<Turn>().status, 'answered');
-  const limit = (await app.inject({ ...post, payload: { ...payload, requestId: randomUUID() } })).json<Turn>();
-  assert.equal(limit.error, 'limit');
-  assert.equal(calls, 2);
+  const next = (await app.inject({ ...post, payload: { ...payload, requestId: randomUUID() } })).json<Turn>();
+  assert.equal(next.status, 'answered');
+  assert.equal(next.answer, 'Respuesta ficticia.');
+  assert.equal(calls, 3);
   assert.equal((await app.inject({ url: '/api/chat', headers })).json<History>().turns.length, 2);
 });
 
@@ -117,7 +118,7 @@ test('solo una solicitud puede estar en curso y el turno pendiente ya está en e
   const finish = Promise.withResolvers<{ text: string }>();
   const entered = Promise.withResolvers<void>();
   const app = await buildApp({
-    ...options, dailyLimit: 2,
+    ...options,
     adapter: { model: 'mock', complete: async () => { entered.resolve(); return finish.promise; } },
   });
   t.after(() => app.close());

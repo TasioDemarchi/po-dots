@@ -5,9 +5,12 @@ import { MAX_MESSAGE } from '../shared/chat.ts';
 import type { History, Turn } from '../shared/chat.ts';
 import { ApiError, connectGoogle, decideCommitment, decideMemory, errorText, getHistory, retry, send, signIn, signOut, turnError } from './api.ts';
 import type { ChatPage } from './api.ts';
-import { registerWorker, subscribeToReconnect } from './platform.ts';
+import { currentSubscription, registerWorker, subscribeToReconnect, subscribeToReminders, supportsPush } from './platform.ts';
 import { CommitmentCard } from './commitment.tsx';
 import { MemoryCard, MemoryPanel } from './memory.tsx';
+import { RemindersPanel } from './reminders.tsx';
+import { ReminderBell } from './reminder-inbox.tsx';
+import { GmailCard, GmailPanel } from './gmail.tsx';
 import type { CommitmentDecision } from '../shared/commitments.ts';
 import './styles.css';
 
@@ -71,18 +74,20 @@ function mergeTurns(current: Turn[], incoming: Turn[]) {
 function sameTurn(before: Turn | undefined, after: Turn) {
   return before?.id === after.id && before.status === after.status &&
     before.answer === after.answer && before.error === after.error && before.commitment?.state === after.commitment?.state &&
-    before.memory?.state === after.memory?.state;
+    before.memory?.state === after.memory?.state && before.gmail?.ruleId === after.gmail?.ruleId &&
+    before.gmail?.attempted === after.gmail?.attempted;
 }
 
 interface ChatProps {
   initial: ChatPage;
   onExpired: () => void;
+  onReminderActivity: () => void;
   draft: string;
   setDraft: Dispatch<SetStateAction<string>>;
   request: RefObject<{ id: string; text: string } | null>;
 }
 
-function Chat({ initial, onExpired, draft, setDraft, request }: ChatProps) {
+function Chat({ initial, onExpired, onReminderActivity, draft, setDraft, request }: ChatProps) {
   const [history, setHistory] = useState<History>(initial);
   const [mode, setMode] = useState(initial.mode);
   const [sending, setSending] = useState(false);
@@ -130,7 +135,45 @@ function Chat({ initial, onExpired, draft, setDraft, request }: ChatProps) {
     }
   }, [handleError]);
 
-  useEffect(() => subscribeToReconnect(() => { void refresh(); }), [refresh]);
+  useEffect(() => subscribeToReconnect(() => { onReminderActivity(); void refresh(); }), [refresh, onReminderActivity]);
+  useEffect(() => subscribeToReminders((event) => {
+    onReminderActivity();
+    if (event !== 'inbox' && event !== 'gmail-status') void refresh();
+  }), [refresh, onReminderActivity]);
+
+  useEffect(() => {
+    const field = composer.current;
+    if (!field) return;
+    let allowLineBreak = false;
+
+    function keyDown(event: KeyboardEvent) {
+      const enter = event.key === 'Enter' || event.code === 'Enter' || event.code === 'NumpadEnter';
+      allowLineBreak = event.shiftKey || event.altKey || event.isComposing || event.keyCode === 229;
+      if (!enter || allowLineBreak || event.defaultPrevented) return;
+      event.preventDefault();
+      if (!event.repeat) field?.form?.requestSubmit();
+    }
+
+    function keyUp() { allowLineBreak = false; }
+
+    function beforeInput(event: InputEvent) {
+      if (allowLineBreak || event.isComposing || !event.cancelable || event.defaultPrevented ||
+        (event.inputType !== 'insertLineBreak' && event.inputType !== 'insertParagraph')) return;
+      event.preventDefault();
+      field?.form?.requestSubmit();
+    }
+
+    field.addEventListener('keydown', keyDown);
+    field.addEventListener('keyup', keyUp);
+    field.addEventListener('blur', keyUp);
+    field.addEventListener('beforeinput', beforeInput);
+    return () => {
+      field.removeEventListener('keydown', keyDown);
+      field.removeEventListener('keyup', keyUp);
+      field.removeEventListener('blur', keyUp);
+      field.removeEventListener('beforeinput', beforeInput);
+    };
+  }, []);
 
   useEffect(() => {
     if (!pending) return;
@@ -280,17 +323,20 @@ function Chat({ initial, onExpired, draft, setDraft, request }: ChatProps) {
             const previous = history.turns[i - 1];
             return <section className="turn" key={turn.id} aria-label={`Mensaje de las ${time.format(turn.createdAt)}`}>
               {(!previous || date.format(previous.createdAt) !== day) && <p className="day">{day}</p>}
-              <div className="user-message">
+              {turn.prompt && <div className="user-message">
                 <p>{turn.prompt}</p><time dateTime={new Date(turn.createdAt).toISOString()}>{time.format(turn.createdAt)}</time>
-              </div>
+              </div>}
               <div className="assistant-message">
                 <img src="/icon.svg" width="24" height="24" alt="" />
                 <div className="answer">
-                  {turn.commitment ? <CommitmentCard result={turn.commitment} zone={zone} acting={acting === turn.id}
+                  {turn.gmail ? <GmailCard turn={turn} zone={zone} acting={acting === turn.id} onUpdate={replaceTurn}
+                    onDecision={(decision) => void commitmentDecision(turn.id, decision)} onRefresh={() => void refresh()} />
+                    : turn.commitment ? <CommitmentCard result={turn.commitment} zone={zone} acting={acting === turn.id}
                     onDecision={(decision) => void commitmentDecision(turn.id, decision)} />
                     : turn.memory ? <MemoryCard result={turn.memory} acting={acting === turn.id}
                       onDecision={(confirm) => void memoryDecision(turn.id, confirm)} />
-                      : turn.status === 'answered' && <p>{turn.answer}</p>}
+                      : turn.status === 'answered' && <><p>{turn.answer}</p>{!turn.prompt &&
+                        <time className="muted" dateTime={new Date(turn.createdAt).toISOString()}>{time.format(turn.createdAt)}</time>}</>}
                   {(turn.status === 'pending' || retrying === turn.id) && <p className="muted" role="status">Preparando una respuesta…</p>}
                   {turn.status === 'failed' && retrying !== turn.id && <div className="inline-error" role="status">
                     <p>{turnError(turn.error)}</p>
@@ -318,14 +364,8 @@ function Chat({ initial, onExpired, draft, setDraft, request }: ChatProps) {
           <form className="composer" onSubmit={(event) => void submit(event)}>
             <label className="visually-hidden" htmlFor="draft">Mensaje</label>
             <div className="draft" data-value={draft}>
-              <textarea id="draft" ref={composer} value={draft} rows={1} maxLength={MAX_MESSAGE}
-                placeholder="Escribí un mensaje…" onChange={(event) => setDraft(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key === 'Enter' && (event.ctrlKey || event.metaKey) && !event.nativeEvent.isComposing) {
-                    event.preventDefault();
-                    event.currentTarget.form?.requestSubmit();
-                  }
-                }} />
+              <textarea id="draft" ref={composer} value={draft} rows={1} maxLength={MAX_MESSAGE} enterKeyHint="send"
+                placeholder="Escribí un mensaje…" onChange={(event) => setDraft(event.target.value)} />
             </div>
             <button type="submit" className="primary icon-button" aria-label="Enviar mensaje" disabled={warm || !draft.trim()}>
               <Icon name="send" />
@@ -343,10 +383,13 @@ function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [draft, setDraft] = useState('');
   const [connecting, setConnecting] = useState(false);
+  const [reminderRevision, setReminderRevision] = useState(0);
   const [connectionNotice, setConnectionNotice] = useState(() => new URLSearchParams(location.search).get('google') === 'error');
+  const [gmailNotice] = useState(() => new URLSearchParams(location.search).get('gmail') === 'error');
   const request = useRef<{ id: string; text: string } | null>(null);
   const settings = useRef<HTMLDialogElement>(null);
   const onExpired = useCallback(() => { settings.current?.close(); setState('login'); }, []);
+  const onReminderActivity = useCallback(() => setReminderRevision((previous) => previous + 1), []);
 
   const connect = useCallback(async () => {
     try {
@@ -358,7 +401,8 @@ function App() {
   }, [onExpired]);
 
   useEffect(() => {
-    if (new URLSearchParams(location.search).has('google')) window.history.replaceState(null, '', '/');
+    const params = new URLSearchParams(location.search);
+    if (params.has('google') || params.has('gmail')) window.history.replaceState(null, '', '/');
     void connect();
   }, [connect]);
   const signedIn = typeof state === 'object';
@@ -366,7 +410,8 @@ function App() {
   async function leave() {
     setSettingsError('');
     try {
-      await signOut();
+      const local = supportsPush() ? await currentSubscription().catch(() => null) : null;
+      await signOut(local?.endpoint);
       request.current = null;
       setDraft('');
       onExpired();
@@ -399,6 +444,7 @@ function App() {
         </div>
         {signedIn && <div className="header-tools">
           <span className="integration-status">{state.google.connected ? 'Calendar y Tasks conectados' : 'Google desconectado'}</span>
+          <ReminderBell zone={state.zone} revision={reminderRevision} onExpired={onExpired} />
           <button className="icon-button secondary settings-button" aria-label="Ajustes"
             type="button" onClick={() => { setSettingsError(''); setSettingsOpen(true); settings.current?.showModal(); }}><Icon name="settings" /></button>
         </div>}
@@ -411,19 +457,21 @@ function App() {
       <p role="alert">No se pudo conectar con po-dots.</p>
       <button className="secondary" type="button" onClick={() => void connect()}>Volver a intentar</button>
     </div></main>}
-    {signedIn && <Chat initial={state} onExpired={onExpired} draft={draft} setDraft={setDraft} request={request} />}
+    {signedIn && <Chat initial={state} onExpired={onExpired} onReminderActivity={onReminderActivity}
+      draft={draft} setDraft={setDraft} request={request} />}
     <dialog ref={settings} aria-labelledby="settings-title" onClose={() => setSettingsOpen(false)}>
       <div className="dialog-title">
         <h1 id="settings-title">Ajustes</h1>
         <form method="dialog"><button className="secondary" type="submit">Cerrar</button></form>
       </div>
       <p className="muted">{signedIn && state.google.connected ? 'Calendar y Tasks conectados.' : 'Calendar y Tasks desconectados.'}</p>
-      <p className="muted">Gmail desconectado.</p>
       {signedIn && state.google.configured && <button className="secondary sign-out" type="button"
         onClick={() => void authorizeGoogle()} disabled={connecting}>
         {state.google.connected ? 'Reconectar Google' : 'Conectar Google'}
       </button>}
       {settingsError && <p className="error" role="alert">{settingsError}</p>}
+      {signedIn && <GmailPanel open={settingsOpen} zone={state.zone} oauthFailed={gmailNotice} revision={reminderRevision} />}
+      {signedIn && <RemindersPanel open={settingsOpen} />}
       {signedIn && <MemoryPanel open={settingsOpen} />}
       <button className="secondary sign-out" type="button" onClick={() => void leave()}>Cerrar sesión</button>
     </dialog>

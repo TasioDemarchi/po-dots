@@ -1,5 +1,5 @@
 import type { Commitment } from '../shared/commitments.ts';
-import { shiftDay } from './agenda-intent.ts';
+import { localIso, shiftDay } from './agenda-intent.ts';
 
 export interface GoogleEvent extends Commitment {
   kind: 'event';
@@ -17,6 +17,7 @@ export interface GoogleTask extends Commitment {
 
 export interface CalendarTasks {
   events(query: { start?: string; end?: string; title?: string }): Promise<GoogleEvent[]>;
+  nextEvent(after: number, zone: string): Promise<GoogleEvent | null>;
   busy(start: string, end: string): Promise<{ start: string; end: string }[]>;
   event(id: string): Promise<GoogleEvent | null>;
   addEvent(event: GoogleEvent, marker: string): Promise<GoogleEvent>;
@@ -47,7 +48,7 @@ type WireEvent = {
   start?: { dateTime?: string; date?: string }; end?: { dateTime?: string; date?: string };
 };
 type WireTask = { id?: string; title?: string; due?: string; notes?: string; status?: string; deleted?: boolean };
-type List<T> = { items?: T[]; nextPageToken?: string };
+type List<T> = { items?: T[]; nextPageToken?: string; timeZone?: string };
 
 function calendarEvent(value: WireEvent): GoogleEvent {
   if (!value.id || !value.start || value.status === 'cancelled') throw new GoogleError(502);
@@ -74,16 +75,20 @@ export function googleClient(accessToken: () => Promise<string>, fetcher = fetch
     if (!response.ok) throw new GoogleError(response.status);
     return await response.json() as T;
   }
-  async function list<T>(url: string, parameters: Record<string, string>) {
-    const items: T[] = [];
+  async function* pages<T>(url: string, parameters: Record<string, string>) {
     const query = new URLSearchParams(parameters);
     for (let page = 0; page < 10; page++) {
       const result: List<T> = await call<List<T>>(`${url}?${query}`);
-      items.push(...(result.items ?? []));
-      if (!result.nextPageToken) return items;
+      yield result;
+      if (!result.nextPageToken) return;
       query.set('pageToken', result.nextPageToken);
     }
     throw new GoogleError(502);
+  }
+  async function list<T>(url: string, parameters: Record<string, string>) {
+    const items: T[] = [];
+    for await (const page of pages<T>(url, parameters)) items.push(...(page.items ?? []));
+    return items;
   }
   async function lookup<T>(url: string) {
     try { return await call<T>(url); } catch (error) {
@@ -100,6 +105,21 @@ export function googleClient(accessToken: () => Promise<string>, fetcher = fetch
       if (title) filters.q = title;
       if (start && end) { filters.singleEvents = 'true'; filters.orderBy = 'startTime'; }
       return (await list<WireEvent>(events, filters)).filter((item) => item.status !== 'cancelled').map(calendarEvent);
+    },
+    async nextEvent(after, zone) {
+      const filters = { timeMin: new Date(after).toISOString(), singleEvents: 'true', orderBy: 'startTime',
+        showDeleted: 'false', maxResults: '50', fields: 'nextPageToken,timeZone,items(id,summary,status,start,end)' };
+      for await (const page of pages<WireEvent>(events, filters)) {
+        for (const item of page.items ?? []) {
+          if (item.status === 'cancelled') continue;
+          const event = calendarEvent(item);
+          // timeMin filters event ends, so results may include events already in progress.
+          const start = event.start ?? (event.date && localIso(event.date, '00:00', page.timeZone ?? zone));
+          if (!start || !Number.isFinite(Date.parse(start))) throw new GoogleError(502);
+          if (Date.parse(start) >= after) return event;
+        }
+      }
+      return null;
     },
     async busy(start, end) {
       const response = await call<{ calendars?: Record<string, { errors?: unknown[]; busy?: { start: string; end: string }[] }> }>(

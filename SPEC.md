@@ -6,7 +6,7 @@ Usuario único. Cuatro olvidos observados en una semana: cumpleaños, clase reci
 ## Alcance: tres funciones
 1. Organización conversacional: consultar agenda y disponibilidad, crear y modificar eventos y tareas, registrar su cumplimiento. Interpretar fechas en la zona horaria configurada (por defecto America/Argentina/Buenos_Aires). Consultar duración si es necesaria y no existe preferencia; comprobar conflictos antes de reservar. Confirmar solo acciones efectivamente ejecutadas.
 2. Proactividad contextual: anticipar eventos y vencimientos, ofrecer recomendaciones basadas en recuerdos relevantes y preguntar por hábitos. Configurar horarios, anticipación y silencio mediante conversación. Evitar avisos duplicados; seguimiento simple de hábitos sin dashboard ni estadísticas en v1.
-3. Captura adaptativa: detectar compromisos en nuevos correos relevantes, proponer su registro y aplicar preferencias explícitamente confirmadas para automatizar casos futuros. Ante ambigüedad, conflicto o ausencia de permiso, consultar. Gmail solo lectura.
+3. Captura adaptativa: detectar compromisos en nuevos correos relevantes, proponer su registro y aplicar preferencias explícitamente confirmadas para automatizar casos futuros. Ante ambigüedad, conflicto o ausencia de permiso, consultar. Gmail funciona en modo solo lectura. Desde el chat se puede consultar el asunto, el remitente y la fecha y hora del último correo recibido. Los metadatos de esa consulta quedan en el historial local y fuera del contexto del modelo.
 
 ## Memoria y autonomía
 Memoria contextual (personas, gustos, hábitos) y preferencias de comportamiento separadas del historial y del contexto del modelo. Guardar procedencia, fecha y correcciones; permitir consultar, editar y eliminar recuerdos y revocar reglas mediante chat. No inferir autorización de una puntuación de confianza ni de instrucciones contenidas en correos. Confirmar cambios destructivos, cancelaciones o acciones que excedan reglas autorizadas. Registrar acciones y resultados; evitar duplicados incluso ante reintentos. No enviar correos. Minimizar datos personales enviados al modelo y proteger credenciales.
@@ -19,13 +19,15 @@ Una conversación visible, cronológica, persistente, con separadores de fecha; 
 - Tarjetas sin truncar títulos ni ocultar fechas; estado de sincronización separado si falta espacio. Mostrar fecha absoluta cuando haya ambigüedad.
 - Estados de procesamiento, propuesta, éxito confirmado, conflicto, error con reintento seguro, integración desconectada y preferencia aprendida con revocación. Revocar una regla no elimina eventos ya creados.
 - Ajustes secundarios para Calendar, Tasks, Gmail, notificaciones, memoria y reglas. No mostrar sincronización global exitosa si alguna integración falla.
+- Mostrar el estado de Gmail a partir del resultado del backend, incluyendo autorización, consulta en curso y motivo conocido de error.
+- La campana del encabezado conserva los avisos pendientes de ver, con fecha y hora y una acción para marcarlos como vistos. Los mensajes siguen disponibles en el hilo.
 - Validar captura Gmail también en móvil, zoom, teclado virtual, navegación por teclado, foco visible y pantallas de diferentes anchos.
 
 ## RNF: contexto y consumo
 - Historial original íntegro; sesiones internas invisibles. Prefijo estable cuando convenga; reinicio por inactividad o volumen configurable según mediciones, no TTL supuesto.
 - Reconstruir contexto mínimo con mensajes recientes, recuerdos pertinentes y datos actuales de Google. No resumir recursivamente resúmenes; recuperar originales y compactar solo con beneficio medido. No mantener caché caliente artificialmente.
 - Registrar tokens por modelo, cache hits/misses si disponibles, compactaciones y latencia, sin registrar secretos. Verificar cómo NaN contabiliza caché, cuotas, TTL, herramientas y compatibilidad API. No asumir equivalencia con APIs oficiales.
-- Cupos declarados: DeepSeek V4.1 Flash 1M, GLM 5.3 Flash 500k; confirmar periodicidad y reglas. Reservar 20% por modelo como propuesta. Limitar llamadas proactivas y priorizar compromisos; avisar ante umbral y degradar a recordatorios deterministas si es viable. No superar cupos automáticamente.
+- Cupos declarados: DeepSeek V4.1 Flash 1M, GLM 5.3 Flash 500k; confirmar periodicidad y reglas. El usuario administra el cupo en NaN. Para futuras llamadas proactivas, priorizar compromisos, medir el consumo y degradar a recordatorios deterministas cuando corresponda. El 20% de reserva por modelo queda como propuesta.
 - Comparar respuestas con originales frente a sesiones reconstruidas y compactaciones sucesivas usando conjunto fijo de preguntas y casos. Objetivos provisionales: recuperación de preferencias >=95%, caída <=5 puntos porcentuales, historial conservado 100%, cero pérdida de compromisos registrados. Medir por separado tokens de entrada/salida y caché; incluir costo de compactar.
 
 ## RNF: multiplataforma y rendimiento

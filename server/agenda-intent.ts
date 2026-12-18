@@ -5,7 +5,8 @@ export type WriteIntent =
   | { kind: 'createTask' | 'moveTask'; title: string; date: string | null }
   | { kind: 'completeTask'; title: string };
 
-export type Intent = WriteIntent | { kind: 'agenda' | 'availability'; date: string; hour: string | null; minutes: number | null }
+export type Intent = WriteIntent | { kind: 'agenda' | 'calendarDay' | 'availability'; date: string; hour: string | null; minutes: number | null }
+  | { kind: 'nextEvent' }
   | { kind: 'clarify'; question: string };
 
 const dayPattern = /\b(pasado mañana|mañana|hoy|\d{4}-\d{2}-\d{2}|\d{1,2}\/\d{1,2}(?:\/\d{4})?)\b/iu;
@@ -89,6 +90,14 @@ export function parseIntent(text: string, now: number, zone: string, previous?: 
     if (previous.kind === 'moveTask' && date) return { ...previous, date };
   }
 
+  if (/^(?:(?:cu[aá]l es|cu[aá]ndo es|mostr[aá]me|decime)\s+)?(?:(?:el|mi)\s+)?pr[oó]ximo evento\b/iu.test(prompt)) {
+    return { kind: 'nextEvent' };
+  }
+  const mentionsCalendar = /\b(?:calendario|google calendar)\b/iu.test(prompt);
+  if (mentionsCalendar && /^(?:tengo (?:algo|eventos?|alg[uú]n evento|un evento)|hay (?:algo|eventos?|alg[uú]n evento|un evento)|qu[eé] (?:tengo|hay)|mostr[aá]me (?:el |mi )?(?:calendario|google calendar))\b/iu.test(prompt)) {
+    return valid ? { kind: 'calendarDay', date: date ?? today, hour: null, minutes: null }
+      : { kind: 'clarify', question: 'Indicame una fecha válida para consultar Google Calendar.' };
+  }
   if (/^(?:agenda\b|qu[eé] tengo\b|mostr[aá]me (?:la |mi )?agenda\b)/iu.test(prompt)) {
     return valid ? { kind: 'agenda', date: date ?? today, hour: null, minutes: null }
       : { kind: 'clarify', question: 'Indicame una fecha válida para consultar la agenda.' };

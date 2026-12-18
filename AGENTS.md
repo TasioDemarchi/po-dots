@@ -15,6 +15,7 @@ V1.0: React/Vite PWA compartida para Android, Windows, Linux y Web. Mantener UI 
 - `npm run lint` — análisis estático.
 - `npm run typecheck` — comprobación de tipos.
 - `npm test` — pruebas unitarias e integración con mocks.
+- `npm run test:e2e` — recorridos de navegador y línea base local, después de compilar.
 - `npm run test:context` — evaluación reproducible de memoria, compactación y tokens.
 - `npm run db:migrate` — migraciones SQLite.
 - `npm start` — servicio compilado.

@@ -1,7 +1,23 @@
 const cacheName = 'po-dots-shell-v2';
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(cacheName).then((cache) => cache.addAll(['/offline.html', '/theme.css'])));
+  event.waitUntil(caches.open(cacheName).then((cache) => cache.addAll(['/offline.html', '/theme.css'])).then(() => self.skipWaiting()));
+});
+
+self.addEventListener('push', (event) => {
+  event.waitUntil(self.registration.showNotification('po-dots', {
+    body: 'Tenés avisos nuevos en la conversación.', icon: '/icon.svg', tag: 'po-dots-reminders',
+  }));
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  event.waitUntil((async () => {
+    const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    const existing = windows.find((client) => new URL(client.url).pathname === '/');
+    if (existing) return existing.focus();
+    return self.clients.openWindow('/');
+  })());
 });
 
 self.addEventListener('activate', (event) => {

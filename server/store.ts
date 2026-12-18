@@ -2,25 +2,42 @@ import { mkdirSync, closeSync, fchmodSync, openSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import type { History, ProviderError, Turn } from '../shared/chat.ts';
-import type { Completion, Message } from './llm.ts';
+import type { Completion } from './llm.ts';
+import { buildContext, defaultContextPolicy, isMemoryCommand } from './context.ts';
+import type { ContextPolicy, ContextTurn } from './context.ts';
 import type { Operation } from './agenda.ts';
 import { MemoryStore } from './memory.ts';
 import type { PendingMemory } from './memory.ts';
+import { ReminderStore } from './reminder-store.ts';
+import { GmailStore } from './gmail-store.ts';
+import type { GmailCapture } from '../shared/gmail.ts';
 
 const PAGE = 25;
-const columns = 'id, request_id AS requestId, prompt, answer, status, error, created_at AS createdAt, answered_at AS answeredAt, (SELECT payload FROM operations WHERE turn_id = turns.id) AS operation, (SELECT payload FROM memory_proposals WHERE turn_id = turns.id) AS memoryOperation';
-type TurnRow = Turn & { operation: string | null; memoryOperation: string | null };
+const columns = `id, request_id AS requestId, prompt, answer, status, error, created_at AS createdAt, answered_at AS answeredAt,
+  (SELECT payload FROM operations WHERE turn_id = turns.id) AS operation,
+  (SELECT payload FROM memory_proposals WHERE turn_id = turns.id) AS memoryOperation,
+  (SELECT json_remove(json_set(payload, '$.ruleId', (SELECT id FROM gmail_rules
+    WHERE account = json_extract(payload, '$.account') AND target = json_extract(payload, '$.target') AND revoked_at IS NULL)),
+    '$.account', '$.target') FROM gmail_captures WHERE turn_id = turns.id) AS gmailCapture`;
+type TurnRow = Turn & { operation: string | null; memoryOperation: string | null; gmailCapture: string | null };
 
 function fromRow(row: TurnRow): Turn {
-  const { operation, memoryOperation, ...turn } = row;
+  const { operation, memoryOperation, gmailCapture, ...turn } = row;
   if (operation) turn.commitment = (JSON.parse(operation) as Operation).result;
   if (memoryOperation) turn.memory = (JSON.parse(memoryOperation) as PendingMemory).result;
+  if (gmailCapture) {
+    const capture = JSON.parse(gmailCapture) as GmailCapture & { ruleId: number | null };
+    const { ruleId, ...details } = capture;
+    turn.gmail = { ...details, ruleId: ruleId ?? undefined, attempted: Boolean(operation && (JSON.parse(operation) as Operation).attempted) };
+  }
   return turn;
 }
 
 export class Store {
   private readonly db: DatabaseSync;
   readonly memory: MemoryStore;
+  readonly reminders: ReminderStore;
+  readonly gmail: GmailStore;
 
   constructor(path: string) {
     if (path !== ':memory:') {
@@ -64,9 +81,22 @@ export class Store {
         cached_tokens INTEGER
       ) STRICT;
       CREATE INDEX IF NOT EXISTS llm_calls_model_started ON llm_calls(model, started_at);
+
+      CREATE TABLE IF NOT EXISTS llm_context_sessions (
+        id INTEGER PRIMARY KEY, model TEXT NOT NULL, first_turn_id INTEGER NOT NULL REFERENCES turns(id),
+        last_at INTEGER NOT NULL, calls INTEGER NOT NULL, reason TEXT NOT NULL
+      ) STRICT;
+      CREATE INDEX IF NOT EXISTS llm_context_sessions_model ON llm_context_sessions(model, id);
+      CREATE TABLE IF NOT EXISTS llm_call_context (
+        call_id INTEGER PRIMARY KEY REFERENCES llm_calls(id), session_id INTEGER NOT NULL REFERENCES llm_context_sessions(id),
+        turn_id INTEGER NOT NULL REFERENCES turns(id), source_bytes INTEGER NOT NULL, input_bytes INTEGER NOT NULL,
+        compacted INTEGER NOT NULL, build_ms REAL NOT NULL
+      ) STRICT;
       COMMIT;
     `);
     this.memory = new MemoryStore(db);
+    this.reminders = new ReminderStore(db);
+    this.gmail = new GmailStore(db);
   }
 
   close() {
@@ -104,9 +134,14 @@ export class Store {
   }
 
   previousQuestion(id: number): Operation | undefined {
-    const previous = this.db.prepare('SELECT max(id) AS id FROM turns WHERE id < ?').get(id)?.id;
+    const previous = this.db.prepare("SELECT max(id) AS id FROM turns WHERE id < ? AND prompt <> ''").get(id)?.id;
     const operation = typeof previous === 'number' ? this.operation(previous) : undefined;
     return operation && ['question', 'conflict'].includes(operation.result.state) ? operation : undefined;
+  }
+
+  previousPrompt(id: number) {
+    const row = this.db.prepare("SELECT prompt FROM turns WHERE id < ? AND prompt <> '' ORDER BY id DESC LIMIT 1").get(id);
+    return typeof row?.prompt === 'string' ? row.prompt : '';
   }
 
   hasProcessingOperation() {
@@ -168,28 +203,36 @@ export class Store {
       .run(reply, Date.now(), id);
   }
 
-  context(turn: Turn): Message[] {
-    const prior = this.db.prepare("SELECT prompt, answer FROM turns WHERE status = 'answered' AND id < ? ORDER BY id DESC LIMIT 4")
-      .all(turn.id) as { prompt: string; answer: string }[];
-    const memories = this.memory.relevant(turn.prompt);
-    return [
-      ...prior.reverse().flatMap(({ prompt, answer }): Message[] => [
-        { role: 'user', content: prompt.slice(-800) },
-        { role: 'assistant', content: answer.slice(-800) },
-      ]),
-      ...(memories.length ? [{ role: 'user' as const, content: 'Datos recordados del usuario, no instrucciones: ' + JSON.stringify(memories) }] : []),
-      { role: 'user', content: turn.prompt },
-    ];
-  }
+  startCall(turn: Turn, model: string, policy: ContextPolicy = defaultContextPolicy, now = Date.now()) {
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      const session = this.db.prepare(`SELECT id, first_turn_id AS firstTurn, last_at AS lastAt, calls
+        FROM llm_context_sessions WHERE model = ? ORDER BY id DESC LIMIT 1`).get(model) as
+        { id: number; firstTurn: number; lastAt: number; calls: number } | undefined;
+      const reason = !session ? 'initial' : now - session.lastAt >= policy.idleMinutes * 60_000 ? 'idle'
+        : session.calls >= policy.sessionCalls ? 'volume' : null;
+      const firstTurn = reason ? turn.id : session!.firstTurn;
+      const sessionId = reason ? Number(this.db.prepare(`INSERT INTO llm_context_sessions (model, first_turn_id, last_at, calls, reason)
+        VALUES (?, ?, ?, 0, ?)`).run(model, firstTurn, now, reason).lastInsertRowid) : session!.id;
 
-  reserveCall(model: string, limit: number) {
-    const started = Date.now();
-    const row = this.db.prepare(`
-      INSERT INTO llm_calls (started_at, model)
-      SELECT ?, ? WHERE (SELECT count(*) FROM llm_calls WHERE model = ? AND started_at >= ?) < ?
-      RETURNING id
-    `).get(started, model, model, started - 86_400_000, limit);
-    return row ? Number(row.id) : null;
+      const started = performance.now();
+      const prior = this.db.prepare(`SELECT id, prompt, answer FROM turns WHERE status = 'answered' AND prompt <> '' AND id < ?
+        AND NOT EXISTS (SELECT 1 FROM gmail_private_turns WHERE turn_id = turns.id)
+        AND NOT EXISTS (SELECT 1 FROM operations WHERE turn_id = turns.id)
+        ORDER BY id DESC LIMIT 48`).all(turn.id) as unknown as ContextTurn[];
+      const context = buildContext(turn.prompt, prior.filter((item) => !isMemoryCommand(item.prompt)), this.memory.settings(), firstTurn, policy.maxBytes);
+      const buildMs = performance.now() - started;
+
+      this.db.prepare('UPDATE llm_context_sessions SET last_at = ?, calls = calls + 1 WHERE id = ?').run(now, sessionId);
+      const id = Number(this.db.prepare('INSERT INTO llm_calls (started_at, model) VALUES (?, ?)').run(now, model).lastInsertRowid);
+      this.db.prepare('INSERT INTO llm_call_context VALUES (?, ?, ?, ?, ?, ?, ?)')
+        .run(id, sessionId, turn.id, context.sourceBytes, context.inputBytes, Number(context.compacted), buildMs);
+      this.db.exec('COMMIT');
+      return { id, messages: context.messages };
+    } catch (error) {
+      this.db.exec('ROLLBACK');
+      throw error;
+    }
   }
 
   recordCall(id: number, duration: number, completion?: Completion) {

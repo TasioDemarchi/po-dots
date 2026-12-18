@@ -2,7 +2,16 @@ import { resolve } from 'node:path';
 import { buildApp } from './app.ts';
 import { nanAdapter } from './llm.ts';
 import { defaultZone } from './agenda-intent.ts';
+import { defaultContextPolicy } from './context.ts';
 import type { Adapter } from './llm.ts';
+
+function contextOption(name: string, fallback: number, min: number, max: number) {
+  const raw = process.env[name];
+  if (raw === undefined || !raw.trim()) return fallback;
+  const value = Number(raw);
+  if (!Number.isInteger(value) || value < min || value > max) throw new Error(`Configurá ${name} entre ${min} y ${max}.`);
+  return value;
+}
 
 async function main() {
   const dev = process.argv.includes('--dev');
@@ -20,10 +29,9 @@ async function main() {
     throw new Error('Usá HTTPS para un origen o una interfaz fuera de loopback.');
   }
   const live = process.env.PO_DOTS_LLM === 'nan';
-  const dailyLimit = Number(process.env.PO_DOTS_LLM_DAILY_LIMIT ?? 0);
   const nanKey = process.env.NAN_API_KEY?.trim();
-  if (live && (!nanKey || !Number.isSafeInteger(dailyLimit) || dailyLimit < 1)) {
-    throw new Error('NaN requiere NAN_API_KEY y un límite entero positivo en PO_DOTS_LLM_DAILY_LIMIT.');
+  if (live && !nanKey) {
+    throw new Error('NaN requiere NAN_API_KEY.');
   }
   if (process.env.PO_DOTS_LLM === 'mock' && !dev) {
     throw new Error('El modo simulado está reservado para npm run dev.');
@@ -38,6 +46,10 @@ async function main() {
   const clientId = process.env.GOOGLE_CLIENT_ID?.trim();
   const secret = process.env.GOOGLE_CLIENT_SECRET?.trim();
   const zone = process.env.PO_DOTS_TIME_ZONE ?? defaultZone;
+  const pushSubject = process.env.PO_DOTS_PUSH_SUBJECT?.trim() || undefined;
+  if (pushSubject && !['mailto:', 'https:'].includes(URL.parse(pushSubject)?.protocol ?? '')) {
+    throw new Error('Configurá PO_DOTS_PUSH_SUBJECT con una URI mailto: o https:.');
+  }
   try { new Intl.DateTimeFormat('es-AR', { timeZone: zone }); } catch { throw new Error('Configurá una zona horaria IANA válida.'); }
 
   const app = await buildApp({
@@ -46,10 +58,16 @@ async function main() {
     origin: origin.origin,
     webRoot: dev ? undefined : resolve('dist/web'),
     adapter,
-    dailyLimit: mock ? 100 : dailyLimit,
+    contextPolicy: {
+      idleMinutes: contextOption('PO_DOTS_CONTEXT_IDLE_MINUTES', defaultContextPolicy.idleMinutes, 1, 1440),
+      sessionCalls: contextOption('PO_DOTS_CONTEXT_SESSION_CALLS', defaultContextPolicy.sessionCalls, 2, 200),
+      maxBytes: contextOption('PO_DOTS_CONTEXT_BYTES', defaultContextPolicy.maxBytes, 1024, 16000),
+    },
     mock,
     google: clientId && secret ? { clientId, secret } : undefined,
+    gmail: clientId && secret ? { clientId, secret } : undefined,
     zone,
+    reminders: { interval: 60_000, pushSubject },
   });
 
   const backend = await app.listen({ host, port: dev ? 0 : port });

@@ -1,5 +1,6 @@
 import type { CommitmentResult } from './commitments.ts';
 import type { MemoryResult } from './memory.ts';
+import type { GmailCapture } from './gmail.ts';
 
 export const MAX_MESSAGE = 2000;
 
@@ -16,6 +17,7 @@ export interface Turn {
   answeredAt: number | null;
   commitment?: CommitmentResult;
   memory?: MemoryResult;
+  gmail?: GmailCapture & { ruleId?: number; attempted?: boolean };
 }
 
 export interface History {

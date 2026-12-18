@@ -10,8 +10,22 @@ const random = () => randomBytes(32).toString('base64url');
 export interface GoogleCredentials { clientId: string; secret: string }
 
 export function googleAuth(credentials: GoogleCredentials, store: Store, origin: string, accessKey: string, request = fetch) {
-  const redirect = origin + '/callback';
-  const key = Buffer.from(hkdfSync('sha256', accessKey, '', 'po-dots/google-refresh/v1', 32));
+  const auth = googleOAuth(credentials, origin + '/callback', accessKey, scopes, 'po-dots/google-refresh/v1', {
+    read: () => store.googleToken(),
+    write: (token) => store.saveGoogleToken(token),
+    allowed: () => !store.hasProcessingOperation(),
+    grant: () => {
+      if (store.googleToken()) store.closeOldGoogleProposals();
+      store.gmail.clearRules();
+    },
+  }, (session) => store.hasSession(session), request);
+  return { ...auth, client: googleClient(auth.accessToken, request) };
+}
+
+export function googleOAuth(credentials: GoogleCredentials, redirect: string, accessKey: string, scopes: string[], context: string,
+  storage: { read: () => string | null; write: (token: string) => void; allowed?: () => boolean; grant?: () => void },
+  hasSession: (session: string) => boolean, request = fetch) {
+  const key = Buffer.from(hkdfSync('sha256', accessKey, '', context, 32));
   const encrypt = (text: string) => {
     const iv = randomBytes(12);
     const cipher = createCipheriv('aes-256-gcm', key, iv);
@@ -31,7 +45,7 @@ export function googleAuth(credentials: GoogleCredentials, store: Store, origin:
   let connected = false;
 
   function currentRefresh() {
-    const encrypted = store.googleToken();
+    const encrypted = storage.read();
     if (!encrypted) return null;
     try { return decrypt(encrypted); } catch { return null; }
   }
@@ -58,7 +72,7 @@ export function googleAuth(credentials: GoogleCredentials, store: Store, origin:
       const attempt = generation;
       refresh = token({ grant_type: 'refresh_token', refresh_token: current }).then((value) => {
         if (attempt !== generation) throw new GoogleError(401);
-        if (value.refresh_token) store.saveGoogleToken(encrypt(value.refresh_token));
+        if (value.refresh_token) storage.write(encrypt(value.refresh_token));
         return applyAccess(value);
       }).catch((error: unknown) => {
         if (attempt === generation && error instanceof GoogleError && [400, 401].includes(error.status)) {
@@ -72,8 +86,9 @@ export function googleAuth(credentials: GoogleCredentials, store: Store, origin:
   }
 
   return {
-    client: googleClient(accessToken, request),
+    accessToken,
     connected: () => connected,
+    reset() { generation++; connected = false; access = null; pending = null; },
     start(session: string) {
       pending = { state: random(), browser: random(), verifier: random(), session, expires: Date.now() + 300_000 };
       const url = new URL('https://accounts.google.com/o/oauth2/v2/auth');
@@ -86,17 +101,17 @@ export function googleAuth(credentials: GoogleCredentials, store: Store, origin:
     },
     async callback(browser: string | undefined, state: string | undefined, code: string | undefined) {
       if (!pending || pending.browser !== browser || pending.state !== state || pending.expires < Date.now() ||
-          !store.hasSession(pending.session) || store.hasProcessingOperation() || !code) return false;
+          !hasSession(pending.session) || storage.allowed?.() === false || !code) return false;
       const { verifier, session } = pending;
       pending = null;
       const currentGeneration = ++generation;
       try {
         const value = await token({ grant_type: 'authorization_code', redirect_uri: redirect, code, code_verifier: verifier });
-        if (generation !== currentGeneration || !store.hasSession(session) || store.hasProcessingOperation() || !value.refresh_token ||
+        if (generation !== currentGeneration || !hasSession(session) || storage.allowed?.() === false || !value.refresh_token ||
             !scopes.every((scope) => value.scope?.split(' ').includes(scope))) return false;
         applyAccess(value);
-        if (store.googleToken()) store.closeOldGoogleProposals();
-        store.saveGoogleToken(encrypt(value.refresh_token));
+        storage.grant?.();
+        storage.write(encrypt(value.refresh_token));
         connected = true;
         return true;
       } catch { return false; }

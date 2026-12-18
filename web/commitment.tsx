@@ -24,8 +24,8 @@ function when(item: Commitment, zone: string) {
   return `${date.format(start)}, ${clock.format(start)} a ${endDay === date.format(start) ? '' : endDay + ', '}${clock.format(end)} · ${duration} min`;
 }
 
-export function CommitmentCard({ result, zone, acting, onDecision }: {
-  result: CommitmentResult; zone: string; acting: boolean; onDecision: (decision: CommitmentDecision) => void;
+export function CommitmentCard({ result, zone, acting, onDecision, confirmLabel = 'Confirmar' }: {
+  result: CommitmentResult; zone: string; acting: boolean; onDecision: (decision: CommitmentDecision) => void; confirmLabel?: string;
 }) {
   const state = acting ? 'processing' : result.state;
   return <section className={`commitment ${state}`} aria-label={labels[state]}>
@@ -39,7 +39,7 @@ export function CommitmentCard({ result, zone, acting, onDecision }: {
         {item.completed ? ' · Completada' : ''}</p>
     </div>)}
     {!acting && state === 'proposal' && <div className="card-actions">
-      <button className="primary" type="button" onClick={() => onDecision('confirm')}>Confirmar</button>
+      <button className="primary" type="button" onClick={() => onDecision('confirm')}>{confirmLabel}</button>
       <button className="secondary" type="button" onClick={() => onDecision('dismiss')}>Ignorar</button>
     </div>}
     {!acting && state === 'error' && result.retry &&

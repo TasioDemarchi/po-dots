@@ -1,4 +1,6 @@
+import { createHash } from 'node:crypto';
 import type { Commitment, CommitmentDecision, CommitmentResult } from '../shared/commitments.ts';
+import type { GmailDetails } from '../shared/gmail.ts';
 import type { Turn } from '../shared/chat.ts';
 import { GoogleError } from './google.ts';
 import type { CalendarTasks, GoogleEvent } from './google.ts';
@@ -15,6 +17,7 @@ export interface Operation {
   result: CommitmentResult;
   action?: Action;
   attempted?: boolean;
+  fromGmail?: true;
 }
 
 const normalized = (text: string) => text.normalize('NFKC').trim().toLocaleLowerCase('es');
@@ -46,12 +49,26 @@ export function agenda(store: Store, client: CalendarTasks | undefined, connecte
       events.some((event) => event.id !== action.id && event.blocks !== false);
   }
 
+  async function existingGmailEvent(action: Extract<Action, { kind: 'event' }>) {
+    if (!client) return undefined;
+    const events = await client.events({ start: action.item.start!, end: action.item.end! });
+    return events.find((event) => normalized(event.title) === normalized(action.item.title) && sameInstant(event.start, action.item.start));
+  }
+
+  const alreadyListed = (event: GoogleEvent): CommitmentResult => ({ state: 'listed',
+    text: 'El evento ya está en Google Calendar.', items: [display(event)] });
+
   async function prepare(turn: Turn, operation: Operation) {
     const intent = operation.intent;
     if (intent.kind === 'clarify') return save(turn, operation, question(intent.question));
     if (!client || !connected()) return save(turn, operation, errorResult('Conectá Calendar y Tasks en Ajustes para continuar.'));
     try {
-      if (intent.kind === 'agenda' || intent.kind === 'availability') {
+      if (intent.kind === 'nextEvent') {
+        const next = await client.nextEvent(Date.now(), zone);
+        return save(turn, operation, { state: 'listed', text: next ? 'Este es tu próximo evento en Google Calendar.'
+          : 'No hay próximos eventos en tu calendario principal.', items: next ? [display(next)] : [] });
+      }
+      if (intent.kind === 'agenda' || intent.kind === 'calendarDay' || intent.kind === 'availability') {
         const start = localIso(intent.date, intent.hour ?? '00:00', zone);
         const end = intent.hour && intent.minutes && start
           ? new Date(Date.parse(start) + intent.minutes * 60_000).toISOString()
@@ -61,6 +78,11 @@ export function agenda(store: Store, client: CalendarTasks | undefined, connecte
           const busy = await client.busy(start, end);
           return save(turn, operation, { state: 'listed', text: busy.length ? 'Estos horarios están ocupados.' : 'El calendario está libre en el horario consultado.',
             items: busy.map((slot) => ({ ...slot, title: 'Ocupado', kind: 'event' })) });
+        }
+        if (intent.kind === 'calendarDay') {
+          const events = await client.events({ start, end });
+          return save(turn, operation, { state: 'listed', text: events.length ? 'Estos son tus eventos de Google Calendar.'
+            : 'No hay eventos para ese día en tu calendario principal.', items: events.map(display) });
         }
         const [events, tasks] = await Promise.all([client.events({ start, end }), client.tasks({ day: intent.date })]);
         const items = [...events, ...tasks].map(display);
@@ -77,17 +99,24 @@ export function agenda(store: Store, client: CalendarTasks | undefined, connecte
           }
           match = events[0];
         }
-        const remembered = !match && !intent.minutes ? store.memory.duration(intent.title) : null;
+        const remembered = !operation.fromGmail && !match && !intent.minutes ? store.memory.duration(intent.title) : null;
         const minutes = intent.minutes ?? (match ? (Date.parse(match.end!) - Date.parse(match.start!)) / 60_000 : remembered);
         if (!minutes || minutes < 5 || minutes > 720) {
           return save(turn, operation, question('¿Cuánto tiempo debería durar? Por ejemplo, 45 minutos.'));
         }
         const start = localIso(intent.date, intent.hour, zone);
         if (!start) return save(turn, operation, question('La hora indicada no existe en tu zona horaria. ¿Qué otro horario preferís?'));
+        if (operation.fromGmail && Date.parse(start) <= Date.now()) return save(turn, operation, question('El horario del correo ya pasó. Indicame una fecha y hora futuras.'));
         const end = new Date(Date.parse(start) + minutes * 60_000).toISOString();
         const item: Commitment = { kind: 'event', title: match?.title ?? intent.title, start, end };
-        operation.action = { kind: 'event', item, id: match?.id ?? turn.requestId.replaceAll('-', ''),
+        const id = operation.fromGmail ? createHash('sha256').update(JSON.stringify([normalized(item.title), start])).digest('hex')
+          : turn.requestId.replaceAll('-', '');
+        operation.action = { kind: 'event', item, id: match?.id ?? id,
           etag: match?.etag, edit: Boolean(match) };
+        if (operation.fromGmail) {
+          const existing = await existingGmailEvent(operation.action);
+          if (existing) return save(turn, operation, alreadyListed(existing));
+        }
         if (await occupied(operation.action)) {
           return save(turn, operation, { state: 'conflict', text: 'Ese horario está ocupado. Elegí otro horario para el evento.', items: [item] });
         }
@@ -112,12 +141,13 @@ export function agenda(store: Store, client: CalendarTasks | undefined, connecte
     }
   }
 
-  async function confirm(turn: Turn, operation: Operation, mayWrite: boolean) {
+  async function confirm(turn: Turn, operation: Operation, mayWrite: boolean, allowed = () => true) {
     const action = operation.action;
     if (!action || !client || !connected()) return save(turn, operation, errorResult('Reconectá Calendar y Tasks para continuar.'));
     const marker = markerFor(turn);
     store.saveOperation(turn.id, { ...operation, result: { state: 'processing', text: 'Verificando con Google…', items: [action.item] } });
     const confirmed = (item: Commitment) => save(turn, operation, { state: 'confirmed', text: 'Google confirmó el cambio.', items: [display(item)] });
+    const failedChange = (text: string) => save(turn, operation, { ...errorResult(text), items: [action.item] });
     const verify = (item: Commitment | null): item is Commitment => {
       if (!item || item.title !== action.item.title) return false;
       if (action.kind === 'event') return sameInstant(item.start, action.item.start) && sameInstant(item.end, action.item.end);
@@ -130,12 +160,18 @@ export function agenda(store: Store, client: CalendarTasks | undefined, connecte
           : action.id ? await client.task(action.id)
           : (await client.tasks({ all: true })).find((task) => task.notes === marker) ?? null;
         if (verify(found)) return confirmed(found);
-        return save(turn, operation, errorResult('Google aún no confirma el cambio. Podés volver a verificarlo sin repetir la escritura.'));
+        return failedChange('Google aún no confirma el cambio. Podés volver a verificarlo sin repetir la escritura.');
       }
       if (!mayWrite) return save(turn, operation, { state: 'proposal', text: 'Confirmá el compromiso para guardarlo en Google.', items: [action.item] });
+      if (action.kind === 'event' && operation.fromGmail) {
+        if (Date.parse(action.item.start!) <= Date.now()) return save(turn, operation, question('El horario del correo ya pasó. Indicame una fecha y hora futuras.'));
+        const existing = await existingGmailEvent(action);
+        if (existing) return save(turn, operation, alreadyListed(existing));
+      }
       if (action.kind === 'event' && await occupied(action)) {
         return save(turn, operation, { state: 'conflict', text: 'El horario se ocupó. Elegí otro horario para el evento.', items: [action.item] });
       }
+      if (!allowed()) return save(turn, operation, { state: 'proposal', text: 'Confirmá el compromiso para guardarlo en Google.', items: [action.item] });
       operation.attempted = true;
       store.saveOperation(turn.id, { ...operation, result: { state: 'processing', text: 'Guardando en Google…', items: [action.item] } });
       const saved = action.kind === 'event'
@@ -144,21 +180,34 @@ export function agenda(store: Store, client: CalendarTasks | undefined, connecte
         : action.id ? await client.changeTask(action.id, action.complete ? { completed: true } : { date: action.item.date! })
           : await client.addTask(action.item.title, action.item.date, marker);
       if (!saved.id || (action.id && saved.id !== action.id) || !verify(saved)) {
-        return save(turn, operation, errorResult('Google devolvió datos diferentes. Podés volver a verificar el resultado.'));
+        return failedChange('Google devolvió datos diferentes. Podés volver a verificar el resultado.');
       }
       return confirmed(saved);
     } catch (failure) {
       if (failure instanceof GoogleError && [400, 401, 403, 404, 412, 429].includes(failure.status) && mayWrite) {
         operation.attempted = false;
-        return save(turn, operation, errorResult('Google rechazó el cambio. Reintentá para revisar la propuesta antes de confirmar.'));
+        return failedChange('Google rechazó el cambio. Reintentá para revisar la propuesta antes de confirmar.');
       }
-      return save(turn, operation, errorResult(operation.attempted
+      return failedChange(operation.attempted
         ? 'No pude verificar el resultado en Google. Reintentar solo verifica el cambio.'
-        : 'No pude consultar disponibilidad. Podés reintentar.'));
+        : 'No pude consultar disponibilidad. Podés reintentar.');
     }
   }
 
   return {
+    dismissGmail(turn: Turn, title: string, details: GmailDetails) {
+      const operation: Operation = { intent: { kind: 'createEvent', title, ...details }, fromGmail: true,
+        result: { state: 'dismissed', text: 'Propuesta de Gmail descartada.' } };
+      return save(turn, operation, operation.result);
+    },
+    async fromGmail(turn: Turn, title: string, details: GmailDetails, automatic?: () => boolean) {
+      const operation: Operation = { intent: { kind: 'createEvent', title, ...details }, fromGmail: true,
+        result: { state: 'processing', text: 'Consultando Google…' } };
+      store.saveOperation(turn.id, operation);
+      const prepared = await prepare(turn, operation);
+      if (prepared.commitment?.state === 'proposal' && automatic?.()) return confirm(prepared, operation, true, automatic);
+      return prepared;
+    },
     fromModel(turn: Turn, intent: Intent) {
       return prepare(turn, { intent, result: { state: 'processing', text: 'Consultando Google…' } });
     },
