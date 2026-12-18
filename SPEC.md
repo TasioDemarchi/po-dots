@@ -39,6 +39,13 @@ Una conversación visible, cronológica, persistente, con separadores de fecha; 
 ## Validación y límites
 Máximo 28 horas de desarrollo (2h/día), fecha propuesta 31/12/2026, máximo 7% del cupo semanal Codex. Validación 30 días desde lanzamiento. Presupuesto USD20/mes NaN; objetivo cero costos adicionales, no verificado. Medir olvidos semanalmente frente a la semana observada (objetivo reducción >=75%), consultas manuales (medir línea base antes; reducción >=70%), captura <15s y cero acciones no autorizadas. Registrar falsos positivos, avisos útiles y fallos. Si no hay núcleo funcional a las 28h, detener expansión y reevaluar; abandonar o simplificar si no reduce olvidos, agrega trabajo o excede presupuesto. No sacrificar seguridad por plazo.
 
+## Producción v1.0
+
+- Infraestructura disponible: Hetzner CX23 (2 vCPU, 4 GB RAM, 40 GB SSD, 2 GB swap), Ubuntu 26.04 LTS, Docker y Coolify self-hosted con Traefik y Let's Encrypt. Un único contenedor Node 24 LTS multi-stage sirve la PWA y la API por el puerto interno 3000 en `0.0.0.0`. Dominio `https://dots.po-lab.dev`. Sin publicación directa del puerto, réplicas ni schedulers simultáneos.
+- Estado persistente en el volumen `/app/data`, incluyendo SQLite en WAL, identidades de sesión, tokens Google cifrados e identidad VAPID. Clave de acceso estable, credenciales solo en ejecución, ejecución con usuario sin privilegios, backup consistente y restauración verificada antes de depender del servicio.
+- Conservar desarrollo local en loopback. HTTPS terminado por el proxy, cookies seguras, control de origen y callbacks OAuth derivados del origen configurado. Endpoint público `/health` con estado mínimo, sin dependencia de disponibilidad de proveedores externos.
+- `DEPLOY.md` detalla la configuración y las pruebas. Preparación local, revisión independiente y despliegue remoto son hitos separados. La validación real en el VPS, Google, Web Push y plataformas pendientes se registra tras el lanzamiento controlado.
+
 ## Roadmap posterior
 - V1.1: reemplazo de Habit Tracker mediante gestión de hábitos, historial de cumplimiento y visualización de progreso. Preparar navegación desde v1.0 sin mostrar destinos vacíos. Iniciar después de validar v1.0, o antes si termina rápidamente y se aprueba la ampliación.
 - V1.2: empaquetado para Android, Windows y Linux, manteniendo acceso web; validar notificaciones nativas y rendimiento. Completar v1.1 antes de empaquetar.

@@ -127,6 +127,7 @@ export async function buildApp(options: Options) {
 
   app.addHook('onRequest', async (req, res) => {
     res.header('x-content-type-options', 'nosniff').header('referrer-policy', 'no-referrer');
+    if (origin.startsWith('https:')) res.header('strict-transport-security', 'max-age=31536000');
     if (options.webRoot) {
       res.header('content-security-policy', "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
     }
@@ -140,6 +141,9 @@ export async function buildApp(options: Options) {
     const token = sessionToken(req.cookies[sessionCookie]);
     if (!token || !store.hasSession(digest(token))) return res.code(401).send({ error: 'session' });
   });
+
+  // The proxy can check readiness after SQLite has opened and migrations have run.
+  app.get('/health', async (_req, res) => res.header('cache-control', 'no-store').send({ status: 'ok' }));
 
   app.post<{ Body: { accessKey: string } }>('/api/session', {
     schema: { body: { type: 'object', required: ['accessKey'], additionalProperties: false,

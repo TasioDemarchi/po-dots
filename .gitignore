@@ -9,3 +9,12 @@ dist/
 *.db-shm
 coverage/
 .data/
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
+*.pem
+*.key
+*.p12
+client_secret*.json
+credentials.json

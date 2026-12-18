@@ -1,0 +1,30 @@
+# Solo los archivos necesarios para compilar; excluye .env, .data, .git,
+# credenciales locales, referencias, pruebas y dependencias del host.
+**
+!Dockerfile
+!package.json
+!package-lock.json
+!tsconfig.json
+!tsconfig.server.json
+!vite.config.mts
+!index.html
+!server/
+!server/**
+!shared/
+!shared/**
+!web/
+!web/**
+!public/
+!public/**
+# También excluir secretos o bases accidentales dentro de directorios permitidos.
+**/.env*
+**/.git/**
+**/.data/**
+**/*.db*
+**/*.sqlite*
+**/*.pem
+**/*.key
+**/*.p12
+**/client_secret*.json
+**/credentials.json
+**/*.log
